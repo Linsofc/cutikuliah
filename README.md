@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sistem Cuti Akademik
 
-## Getting Started
+Portal fullstack Next.js untuk alur pengajuan cuti akademik dan pengaktifan kembali. Tampilan mengikuti `design.md` (neubrutalism, palet kuning/merah/biru, garis tebal, bayangan offset). Database lokal SQLite berada di `data/app.db`; berkas privat berada di `storage/`.
 
-First, run the development server:
+## Menjalankan
 
 ```bash
+npm install
+Copy-Item .env.example .env.local
+# isi AUTH_SECRET dan TICK_SECRET di .env.local
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run db:smoke
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Node.js LTS diperlukan untuk `better-sqlite3`. `.env.local`, database, dan storage tidak masuk git.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Akun demo
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Semua akun memakai kata sandi development `CutiDemo123!`.
 
-## Learn More
+| Peran | Email |
+|---|---|
+| Admin | `admin@demo.id` |
+| Mahasiswa bebas tanggungan | `mahasiswa@demo.id` |
+| Mahasiswa punya tanggungan | `tanggungan@demo.id` |
+| Mahasiswa semester pertama | `semester@demo.id` |
+| Kaprodi | `kaprodi@demo.id` |
+| Fakultas | `fakultas@demo.id` |
+| Pimpinan BAK | `pimpinan@demo.id` |
+| Dosen wali | `dosenwali@demo.id` |
 
-To learn more about Next.js, take a look at the following resources:
+## Alur dan status
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; SKS dan KRS → `PROSES_SKS`, `MENUNGGU_KRS`, `SELESAI`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Setiap aksi workflow memeriksa peran dan status, menyimpan event audit, dan mengubah status di SQLite. Timer memproses masa cuti saat halaman terproteksi dibuka, atau melalui `GET /api/tick` dengan header `Authorization: Bearer $TICK_SECRET`.
 
-## Deploy on Vercel
+## Asumsi bisnis
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `// ASSUMPTION:` minimal semester dua; lama cuti 1–2 semester; alasan wajib minimal 20 karakter dan memiliki kategori. Nilai ada di `app/lib/rules.ts`.
+- `// ASSUMPTION:` bebas tanggungan berupa flag data mahasiswa, bisa diubah admin/database.
+- `// ASSUMPTION:` SKS dihitung dari IPK × 6, dibatasi 12–24.
+- `// ASSUMPTION:` UKT cuti 25% dari nominal UKT mahasiswa. Pembayaran demo disimulasikan lewat aksi bayar.
+- `// ASSUMPTION:` tanda tangan digital adalah simulasi aplikasi, tanpa sertifikat resmi.
+- `// ASSUMPTION:` dokumen pengaktifan wajib terdiri dari KTM dan satu berkas pendukung.
+- `// ASSUMPTION:` revisi tanggungan adalah pernyataan mahasiswa bahwa tunggakan sudah diselesaikan.
+- Jika Kaprodi atau Fakultas menolak, pengajuan kembali ke status perbaikan formulir; approval pada percobaan lama disimpan untuk audit.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Skenario uji manual
+
+1. Login sebagai mahasiswa bebas tanggungan; ajukan cuti, minta persetujuan Kaprodi dan Fakultas dari dua akun, lalu bayar UKT 25%.
+2. Validasi otomatis; login sebagai Pimpinan BAK dan setujui tanda tangan untuk memulai masa cuti.
+3. Untuk demo timer, ubah `tanggal_akhir_cuti` ke waktu lampau di SQLite, lalu buka halaman terlindungi atau panggil endpoint tick.
+4. Bayar UKT pengaktifan, lengkapi KTM dan berkas pendukung, minta tanda tangan Pimpinan BAK, kirim ulang KTM dan dokumen untuk SKS, minta review Dosen Wali, lalu pilih mata kuliah hingga total sama dengan SKS yang ditetapkan.
+5. Login dengan `tanggungan@demo.id` dan `semester@demo.id` untuk memeriksa validasi tanggungan dan semester.
+6. Jalankan `npm run db:smoke` untuk memeriksa happy path dan loop tanggungan, perbaikan formulir, serta kelengkapan berkas.
+
+## Catatan implementasi
+
+Schema Drizzle berada di `app/db/schema.ts`; engine workflow di `app/lib/workflow/`. BPMN sumber tidak diubah. Seed dapat dijalankan berulang tanpa menggandakan akun demo.

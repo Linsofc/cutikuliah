@@ -1,0 +1,2 @@
+"use client";
+export default function DashboardError({ reset }: { error: Error & { digest?: string }; reset: () => void }) { return <main className="content"><section className="panel empty"><span className="empty-icon">!</span><h1>Halaman tidak dapat dimuat</h1><p>Terjadi masalah saat memuat data. Coba muat ulang halaman ini.</p><button className="button" onClick={() => reset()}>Coba lagi</button></section></main>; }

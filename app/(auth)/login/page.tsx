@@ -1,0 +1,5 @@
+import { loginAction } from "@/app/lib/actions";
+import { getSession } from "@/app/lib/auth/session";
+import { redirect } from "next/navigation";
+export const runtime = "nodejs";
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) { if (await getSession()) redirect("/dashboard"); const { error } = await searchParams; return <main className="auth-wrap"><section className="panel auth-card"><span className="eyebrow">PORTAL AKADEMIK · SISTEM CUTI</span><h1>Masuk ke akun Anda</h1><p>Ajukan cuti akademik dan pantau setiap tahap prosesnya.</p>{error && <p className="error-text" role="alert">{error}</p>}<form action={loginAction} className="stack"><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="button" type="submit">Masuk <span aria-hidden>→</span></button></form><small>Gunakan akun demo dari README setelah database di-seed.</small></section></main>; }
