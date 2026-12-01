@@ -69,7 +69,7 @@ function getOwnedRequest(requestId: string, actor: Session) {
 function refresh() { revalidatePath("/dashboard"); revalidatePath("/notifikasi"); revalidatePath("/mahasiswa/ajukan"); }
 
 export async function loginAction(form: FormData) {
- const parsed = z.object({ email: z.string().email(), password: z.string().min(1) }).safeParse({ email: form.get("email"), password: form.get("password") });
+ const parsed = z.object({ email: z.string().trim().email().transform((email) => email.toLowerCase()), password: z.string().min(1) }).safeParse({ email: form.get("email"), password: form.get("password") });
  if (!parsed.success) redirect("/login?error=Masukkan%20email%20dan%20kata%20sandi");
  const user = db.select().from(users).where(eq(users.email, parsed.data.email)).get();
  if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) redirect("/login?error=Email%20atau%20kata%20sandi%20salah");

@@ -4,18 +4,20 @@ import { eq } from "drizzle-orm";
 import { db, sqlite } from "@/app/db/client";
 import { courseCatalog, siakadRecords, students, users } from "@/app/db/schema";
 const rows = [
- { nama:"Alya Pratama", email:"mahasiswa@demo.id", role:"mahasiswa" as const, nim:"2301001", semester:4, bebas:true },
- { nama:"Bima Saputra", email:"tanggungan@demo.id", role:"mahasiswa" as const, nim:"2301002", semester:4, bebas:false },
- { nama:"Citra Lestari", email:"semester@demo.id", role:"mahasiswa" as const, nim:"2301003", semester:1, bebas:true },
- { nama:"Dimas Nugraha", email:"dimas@demo.id", role:"mahasiswa" as const, nim:"2302001", semester:4, bebas:true, prodi:"Sistem Informasi", fakultas:"Bisnis" },
+
+ // Buat akun staf lebih dulu agar relasi mahasiswa ke Dosen Wali tersedia saat seed mahasiswa.
+ { nama:"Pak Hadi Wali", email:"dosenwali@demo.id", role:"dosen_wali" as const },
+ { nama:"Bu Maya Wali", email:"dosenwali.si@demo.id", role:"dosen_wali" as const },
  { nama:"Dr. Ratna Wijaya", email:"kaprodi@demo.id", role:"kaprodi" as const, prodi:"Informatika" },
  { nama:"Dr. Sari Wulandari", email:"kaprodi.si@demo.id", role:"kaprodi" as const, prodi:"Sistem Informasi" },
  { nama:"Dewi Fakultas", email:"fakultas@demo.id", role:"fakultas" as const, fakultas:"Teknik" },
  { nama:"Rina Fakultas Bisnis", email:"fakultas.bisnis@demo.id", role:"fakultas" as const, fakultas:"Bisnis" },
  { nama:"Arif Pimpinan", email:"pimpinan@demo.id", role:"pimpinan_bak" as const },
- { nama:"Pak Hadi Wali", email:"dosenwali@demo.id", role:"dosen_wali" as const },
- { nama:"Bu Maya Wali", email:"dosenwali.si@demo.id", role:"dosen_wali" as const },
  { nama:"Administrator", email:"admin@demo.id", role:"admin" as const },
+ { nama:"Alya Pratama", email:"mahasiswa@demo.id", role:"mahasiswa" as const, nim:"2301001", semester:4, bebas:true },
+ { nama:"Bima Saputra", email:"tanggungan@demo.id", role:"mahasiswa" as const, nim:"2301002", semester:4, bebas:false },
+ { nama:"Citra Lestari", email:"semester@demo.id", role:"mahasiswa" as const, nim:"2301003", semester:1, bebas:true },
+ { nama:"Dimas Nugraha", email:"dimas@demo.id", role:"mahasiswa" as const, nim:"2302001", semester:4, bebas:true, prodi:"Sistem Informasi", fakultas:"Bisnis" },
 ];
 const courses = [
  ["IF101", "Algoritma dan Pemrograman", 4], ["IF102", "Struktur Data", 4],
