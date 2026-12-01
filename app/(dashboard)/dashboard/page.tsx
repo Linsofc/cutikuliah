@@ -3,7 +3,8 @@ import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/app/db/client";
 import { approvals, courseCatalog, documents, invoices, leaveRequests, notifications, processEvents, sksRequests, students, siakadRecords, users } from "@/app/db/schema";
 import { requireUser } from "@/app/lib/auth/session";
-import { ajukanSksAction, isiKrsAction, lengkapiBerkasAction, simulasikanTimerAction, transisiAction } from "@/app/lib/actions";
+import { dashboardAction, queueStatuses } from "@/app/lib/auth/workflow-policy";
+import { ajukanSksAction, isiKrsAction, lengkapiBerkasAction, pulihkanOtomatisasiAction, simulasikanTimerAction, transisiAction } from "@/app/lib/actions";
 import { Countdown } from "@/app/components/workflow/countdown";
 import { DocumentList, type DocumentItem } from "@/app/components/workflow/document-viewer";
 import { KrsPicker } from "@/app/components/workflow/krs-picker";
@@ -11,7 +12,7 @@ import { ActionStateForm, ActionSubmit } from "@/app/components/workflow/action-
 import { canViewDocument } from "@/app/lib/services/document-access";
 import { prosesMasaCutiBerakhir } from "@/app/lib/workflow/masa-cuti";
 
-const phases = ["Pengisian Formulir", "Validasi", "Persetujuan Pimpinan", "Masa Cuti", "Pengaktifan", "SKS & KRS"];
+const phases = ["Pengisian Formulir", "Validasi", "Persetujuan", "Masa Cuti", "Pengaktifan", "SKS & KRS"];
 const statusLabels: Record<string, string> = {
  DRAFT: "Formulir belum dikirim", MENUNGGU_CEK_TANGGUNGAN: "Pemeriksaan tanggungan", PERLU_REVISI_TANGGUNGAN: "Perlu revisi tanggungan",
  MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS: "Menunggu persetujuan Kaprodi dan Fakultas", MENUNGGU_PEMBAYARAN_UKT_25: "Menunggu pembayaran UKT 25%",
@@ -41,11 +42,11 @@ export default async function Dashboard() {
  else if (user.role === "admin") queue = db.select().from(leaveRequests).orderBy(desc(leaveRequests.updatedAt)).all();
  else if (user.role === "kaprodi" || user.role === "fakultas") {
   const ownerRows = user.role === "kaprodi" && staff?.programStudi ? db.select({ id: students.id }).from(students).where(eq(students.programStudi, staff.programStudi)).all() : user.role === "fakultas" && staff?.fakultas ? db.select({ id: students.id }).from(students).where(eq(students.fakultas, staff.fakultas)).all() : [];
-  queue = ownerRows.length ? db.select().from(leaveRequests).where(and(inArray(leaveRequests.studentId, ownerRows.map((row) => row.id)), eq(leaveRequests.status, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS"))).orderBy(desc(leaveRequests.updatedAt)).all() : [];
- } else if (user.role === "pimpinan_bak") queue = db.select().from(leaveRequests).where(inArray(leaveRequests.status, ["MENUNGGU_TTD_PIMPINAN", "MENUNGGU_TTD_SURAT_PENGAKTIFAN"])).orderBy(desc(leaveRequests.updatedAt)).all();
+  queue = ownerRows.length ? db.select().from(leaveRequests).where(and(inArray(leaveRequests.studentId, ownerRows.map((row) => row.id)), inArray(leaveRequests.status, [...(queueStatuses[user.role] ?? [])]))).orderBy(desc(leaveRequests.updatedAt)).all() : [];
+ } else if (user.role === "pimpinan_bak") queue = db.select().from(leaveRequests).where(inArray(leaveRequests.status, [...(queueStatuses.pimpinan_bak ?? [])])).orderBy(desc(leaveRequests.updatedAt)).all();
  else if (user.role === "dosen_wali") {
   const assigned = db.select({ id: students.id }).from(students).where(eq(students.dosenWaliId, user.userId)).all();
-  queue = assigned.length ? db.select().from(leaveRequests).where(and(inArray(leaveRequests.studentId, assigned.map((row) => row.id)), eq(leaveRequests.status, "MENUNGGU_REVIEW_SKS"))).orderBy(desc(leaveRequests.updatedAt)).all() : [];
+  queue = assigned.length ? db.select().from(leaveRequests).where(and(inArray(leaveRequests.studentId, assigned.map((row) => row.id)), inArray(leaveRequests.status, [...(queueStatuses.dosen_wali ?? [])]))).orderBy(desc(leaveRequests.updatedAt)).all() : [];
  }
  const courses = student ? db.select().from(courseCatalog).where(and(eq(courseCatalog.programStudi, student.programStudi), eq(courseCatalog.aktif, true))).all() : [];
  const siakad = student ? db.select().from(siakadRecords).where(eq(siakadRecords.studentId, student.id)).get() : undefined;
@@ -69,12 +70,11 @@ export default async function Dashboard() {
     const latestBill = db.select().from(invoices).where(eq(invoices.requestId, request.id)).orderBy(desc(invoices.createdAt)).get();
     const myBranch = user.role === "kaprodi" ? "kaprodi" : user.role === "fakultas" ? "fakultas" : null;
     const myApproval = myBranch ? branchApprovals.find((approval) => approval.tahap === myBranch) : undefined;
-    const action = user.role === "mahasiswa" ? (request.status === "MENUNGGU_PEMBAYARAN_UKT_25" ? "pay25" : request.status === "CUTI_BERAKHIR" ? "payReturn" : null)
-      : user.role === "kaprodi" && !myApproval ? "approveKaprodi" : user.role === "fakultas" && !myApproval ? "approveFakultas" : user.role === "dosen_wali" ? "approveSks" : user.role === "pimpinan_bak" ? (request.status === "MENUNGGU_TTD_PIMPINAN" ? "signLeave" : request.status === "MENUNGGU_TTD_SURAT_PENGAKTIFAN" ? "signReturn" : null) : null;
-    const resolvedAction = user.role === "admin" && request.status === "PERLU_REVISI_TANGGUNGAN" ? "clearLiability" : action;
-    const labels: Record<string, string> = { clearLiability: "Konfirmasi tanggungan lunas", pay25: "Bayar UKT 25%", payReturn: "Bayar UKT untuk aktif kembali", approveKaprodi: "Proses persetujuan", approveFakultas: "Proses persetujuan", approveSks: "Tinjau & tetapkan SKS", signLeave: "Setujui & tanda tangani", signReturn: "Tandatangani surat pengaktifan" };
+    const action = dashboardAction(user.role, request.status, Boolean(myApproval));
+    const resolvedAction = action;
+    const labels: Record<string, string> = { pay25: "Bayar UKT 25%", payReturn: "Bayar UKT untuk aktif kembali", approveKaprodi: "Setujui pengajuan", approveFakultas: "Setujui pengajuan", approveSks: "Tinjau & tetapkan SKS", signLeave: "Setujui & tanda tangani", signReturn: "Tandatangani surat pengaktifan" };
     const latestNotes = events.filter((event) => event.catatan && (event.bpmnTask.includes("perbaikan") || event.bpmnTask.includes("menolak") || event.bpmnTask.includes("Mengecek dan menyetujui"))).slice(-4);
-    return <article className="panel request-card" key={request.id}>
+    return <article className="panel request-card" id={`request-${request.id}`} key={request.id}>
      <div className="request-top"><div><span className="eyebrow">{owner.nim} · {request.semesterCuti} SEMESTER</span><h3>{owner.programStudi}</h3></div><span className="badge">{statusLabels[request.status] ?? "Dalam proses"}</span></div>
      <p>{request.currentStep} · {request.alasan}</p>
      {user.role === "mahasiswa" && request.status === "MASA_CUTI" && request.tanggalAkhirCuti && <Countdown endsAt={request.tanggalAkhirCuti}/>}
@@ -85,11 +85,12 @@ export default async function Dashboard() {
      {user.role === "mahasiswa" && request.status === "PROSES_SKS" && <ActionStateForm action={ajukanSksAction} className="form-grid compact-form" successMessage="Permohonan persetujuan SKS telah dikirim."><input type="hidden" name="requestId" value={request.id}/><label>KTM<input type="file" name="ktm" accept=".pdf,.jpg,.jpeg,.png" required/></label><label>Berkas pendukung<input type="file" name="berkasTambahan" accept=".pdf,.jpg,.jpeg,.png" required/></label><div className="wide"><ActionSubmit className="button button-small">Ajukan persetujuan SKS</ActionSubmit></div></ActionStateForm>}
      {user.role === "mahasiswa" && request.status === "MENUNGGU_KRS" && <KrsPicker requestId={request.id} courses={courses} limit={siakad?.sksDitetapkan ?? 0} action={isiKrsAction}/>}
      {user.role === "dosen_wali" && sks && <p className="branch-state">Hitungan sistem: {sks.nominalSksHitung} SKS. Masukkan nominal final; alasan wajib bila menyesuaikan.</p>}
-     {user.role === "admin" && request.status === "MASA_CUTI" && <ActionStateForm action={simulasikanTimerAction} successMessage="Masa cuti untuk pengajuan ini diproses."><input type="hidden" name="requestId" value={request.id}/><ActionSubmit className="button button-small">Simulasikan masa cuti berakhir</ActionSubmit></ActionStateForm>}
+     {user.role === "admin" && request.status === "MASA_CUTI" && request.tanggalMulaiCuti && <ActionStateForm action={simulasikanTimerAction} successMessage="Masa cuti untuk pengajuan ini diproses."><input type="hidden" name="requestId" value={request.id}/><ActionSubmit className="button button-small">Simulasikan masa cuti berakhir</ActionSubmit></ActionStateForm>}
+     {user.role === "admin" && ["MENUNGGU_VALIDASI_FORMULIR", "MENUNGGU_TTD_PIMPINAN", "MASA_CUTI", "MENUNGGU_PEMERIKSAAN_BERKAS", "PROSES_SKS"].includes(request.status) && <ActionStateForm action={pulihkanOtomatisasiAction} successMessage="Otomatisasi Sistem Cuti telah dicoba ulang."><input type="hidden" name="requestId" value={request.id}/><ActionSubmit className="button button-small">Coba ulang otomatisasi Sistem Cuti</ActionSubmit></ActionStateForm>}
      {latestNotes.map((event) => <p className="branch-state" key={event.id}>{event.aktor} · {new Date(event.waktu).toLocaleString("id-ID")}: {event.catatan}</p>)}
      <h4>Dokumen</h4><DocumentList documents={docItems}/>
      <div className="request-actions">{resolvedAction && <ActionStateForm action={transisiAction} className="inline-action"><input type="hidden" name="requestId" value={request.id}/><input type="hidden" name="action" value={resolvedAction}/>
-       {(resolvedAction === "approveKaprodi" || resolvedAction === "approveFakultas") && <><select name="decision" aria-label="Keputusan"><option value="disetujui">Setujui</option><option value="ditolak">Tolak</option></select><input name="note" aria-label="Catatan keputusan" placeholder="Catatan keputusan"/></>}
+       {(resolvedAction === "approveKaprodi" || resolvedAction === "approveFakultas") && <input name="note" aria-label="Catatan review" placeholder="Catatan review (opsional)"/>}
        {resolvedAction === "approveSks" && <><input type="number" name="nominalSks" min="12" max="24" defaultValue={sks?.nominalSksHitung ?? 12} aria-label="Nominal SKS final"/><input name="note" aria-label="Alasan penyesuaian SKS" placeholder="Alasan bila nominal diubah"/></>}
        <ActionSubmit className="button button-small">{labels[resolvedAction]}</ActionSubmit></ActionStateForm>}</div>
      <details className="timeline"><summary>Riwayat proses ({events.length} aktivitas)</summary><ol>{events.map((event) => <li key={event.id}><b>{event.bpmnTask}</b><small>{event.aktor} · {new Date(event.waktu).toLocaleString("id-ID")}</small>{event.catatan && <p>{event.catatan}</p>}</li>)}</ol></details>

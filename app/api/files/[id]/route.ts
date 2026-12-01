@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
@@ -7,6 +6,8 @@ import { db } from "@/app/db/client";
 import { documents, leaveRequests, processEvents, students, users } from "@/app/db/schema";
 import { getSession } from "@/app/lib/auth/session";
 import { canViewDocument } from "@/app/lib/services/document-access";
+import { catatProcessEvent } from "@/app/lib/services/process-events";
+import { memulaiMasaCutiDariUnduhan } from "@/app/lib/workflow/masa-cuti";
 export const runtime = "nodejs";
 
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -45,10 +46,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
  const download = url.searchParams.get("download") === "1";
  const disposition = download ? "attachment" : "inline";
  const encodedName = encodeURIComponent(path.basename(document.namaFile)).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
- if (download && user.role === "mahasiswa" && student.userId === user.userId && ["arsip_digital", "surat_pengaktifan"].includes(document.jenis)) {
-  const task = document.jenis === "arsip_digital" ? "Mengunduh arsip digital" : "Menerima Surat Pengaktifan Kembali";
+ if (download && user.role === "mahasiswa" && student.userId === user.userId && document.jenis === "arsip_digital") {
+  memulaiMasaCutiDariUnduhan(user, leaveRequest.id);
+ }
+ if (download && user.role === "mahasiswa" && student.userId === user.userId && document.jenis === "surat_pengaktifan") {
+  const task = "Menerima Surat Pengaktifan Kembali";
   const exists = db.select().from(processEvents).where(and(eq(processEvents.requestId, leaveRequest.id), eq(processEvents.bpmnTask, task), eq(processEvents.aktor, user.nama))).get();
-  if (!exists) db.insert(processEvents).values({ id: randomUUID(), requestId: leaveRequest.id, bpmnFile: "Proses_Utama.bpmn", bpmnTask: task, aktor: user.nama, dariStatus: leaveRequest.status, keStatus: leaveRequest.status, waktu: new Date().toISOString() }).run();
+  if (!exists) db.transaction(() => {
+   const duplicate = db.select().from(processEvents).where(and(eq(processEvents.requestId, leaveRequest.id), eq(processEvents.bpmnTask, task), eq(processEvents.aktor, user.nama))).get();
+   if (!duplicate) catatProcessEvent({ requestId: leaveRequest.id, bpmnFile: "Proses_Utama.bpmn", bpmnTask: task, aktor: user.nama, dariStatus: leaveRequest.status, keStatus: leaveRequest.status });
+  });
  }
  return new NextResponse(new Uint8Array(content), { headers: {
   "Content-Type": document.mime, "Content-Disposition": `${disposition}; filename*=UTF-8''${encodedName}`,

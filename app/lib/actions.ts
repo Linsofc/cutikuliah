@@ -8,15 +8,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/app/db/client";
-import { documents, leaveRequests, notifications, processEvents, students, users } from "@/app/db/schema";
+import { documents, leaveRequests, notifications, students, users } from "@/app/db/schema";
 import { clearSession, requireUser, setSession } from "@/app/lib/auth/session";
 import { prosesMasaCutiBerakhir } from "@/app/lib/workflow/masa-cuti";
-import { membayarUktPengaktifan, mengirimBerkasPengaktifan, menandatanganiSuratPengaktifan } from "@/app/lib/workflow/pengaktifan";
-import { membayarUkt25, merevisiTanggungan, menguploadSuratOrangTua, menandatanganiPersetujuanCuti, menyetujuiOlehFakultas, menyetujuiOlehKaprodi } from "@/app/lib/workflow/pengajuan";
-import { mengajukanPersetujuanSks, mengisiKrs, menyetujuiNominalSks } from "@/app/lib/workflow/sks";
+import { membayarUktPengaktifan, mengirimBerkasPengaktifan, menandatanganiSuratPengaktifan, melanjutkanSetelahBerkasLengkap } from "@/app/lib/workflow/pengaktifan";
+import { membayarUkt25, melanjutkanSetelahPembayaran25, menguploadSuratOrangTua, menandatanganiPersetujuanCuti, menyetujuiOlehFakultas, menyetujuiOlehKaprodi } from "@/app/lib/workflow/pengajuan";
+import { mengajukanPersetujuanSks, mengisiKrs, menyetujuiNominalSks, mencatatPengecekanNotifikasiSks } from "@/app/lib/workflow/sks";
 import { arsipkanDokumen } from "@/app/lib/services/pdf";
 import { RULES } from "@/app/lib/rules";
-import { transisi } from "@/app/lib/workflow/engine";
 import type { Session } from "@/app/lib/auth/session";
 
 const MAX_FILE_SIZE = RULES.ukuranMaksimalBerkas;
@@ -109,6 +108,8 @@ export async function lengkapiBerkasAction(form: FormData) {
  await saveUpload(form.get("ktm"), id, "ktm", actor);
  await saveUpload(form.get("berkasTambahan"), id, "berkas_tambahan", actor);
  if (request.status === "PERLU_LENGKAPI_BERKAS") mengirimBerkasPengaktifan(actor, id);
+ const refreshed = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
+ if (refreshed?.status === "MENUNGGU_PEMERIKSAAN_BERKAS") await melanjutkanSetelahBerkasLengkap(id);
  refresh();
 }
 
@@ -125,27 +126,24 @@ export async function ajukanSksAction(form: FormData) {
  refresh();
 }
 
-const actionInput = z.enum(["reviseLiability", "clearLiability", "approveKaprodi", "approveFakultas", "pay25", "signLeave", "payReturn", "signReturn", "approveSks"]);
+const actionInput = z.enum(["approveKaprodi", "approveFakultas", "pay25", "signLeave", "payReturn", "signReturn", "approveSks"]);
 export async function transisiAction(form: FormData) {
  const actor = await requireUser();
  const id = z.string().uuid().parse(form.get("requestId"));
  const action = actionInput.parse(form.get("action"));
- const decision = z.enum(["disetujui", "ditolak"]).optional().parse(form.get("decision") || undefined);
  const nominalSks = form.get("nominalSks") ? z.coerce.number().int().min(12).max(24).parse(form.get("nominalSks")) : undefined;
  const note = z.string().trim().max(1000).parse(String(form.get("note") ?? ""));
- if (decision === "ditolak" && !note) throw new Error("Catatan wajib diisi saat menolak pengajuan.");
  switch (action) {
-  case "reviseLiability": merevisiTanggungan(actor, id); break;
-  case "clearLiability": transisi("clearLiability", actor, id); break;
-  case "approveKaprodi": menyetujuiOlehKaprodi(actor, id, decision ?? "disetujui", note); break;
-  case "approveFakultas": menyetujuiOlehFakultas(actor, id, decision ?? "disetujui", note); break;
+  case "approveKaprodi": menyetujuiOlehKaprodi(actor, id, note); break;
+  case "approveFakultas": menyetujuiOlehFakultas(actor, id, note); break;
   case "pay25": membayarUkt25(actor, id); break;
   case "signLeave": menandatanganiPersetujuanCuti(actor, id); break;
   case "payReturn": membayarUktPengaktifan(actor, id); break;
   case "signReturn": menandatanganiSuratPengaktifan(actor, id); break;
   case "approveSks": menyetujuiNominalSks(actor, id, nominalSks ?? 0, note); break;
  }
- if (action === "pay25") await arsipkanDokumen(id, "surat_pengajuan");
+ if (action === "pay25") await melanjutkanSetelahPembayaran25(id);
+ if (action === "payReturn") await melanjutkanSetelahBerkasLengkap(id).catch((error) => { if (db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get()?.status !== "PERLU_LENGKAPI_BERKAS") throw error; });
  if (action === "signLeave") await arsipkanDokumen(id, "arsip_digital");
  if (action === "signReturn") await arsipkanDokumen(id, "surat_pengaktifan");
  refresh();
@@ -163,13 +161,19 @@ export async function tandaiNotifikasiAction(form: FormData) {
  const actor = await requireUser();
  const id = z.string().uuid().parse(form.get("id"));
  db.update(notifications).set({ dibaca: true }).where(and(eq(notifications.id, id), eq(notifications.userId, actor.userId))).run();
- const notification = db.select().from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, actor.userId))).get();
- if (notification?.judul.includes("Persetujuan SKS")) {
-  const requestId = new URL(notification.tautan, "http://local").searchParams.get("requestId");
-  const request = requestId ? db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get() : undefined;
-  if (request && actor.role === "mahasiswa" && !db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId!), eq(processEvents.bpmnTask, "Mengecek Notifikasi SKS"))).get()) db.insert(processEvents).values({ id: randomUUID(), requestId: request.id, bpmnFile: "Proses_Persetujuan_SKS.bpmn", bpmnTask: "Mengecek Notifikasi SKS", aktor: actor.nama, dariStatus: request.status, keStatus: request.status, waktu: new Date().toISOString() }).run();
- }
  revalidatePath("/notifikasi");
+}
+export async function bukaNotifikasiAction(form: FormData) {
+ const actor = await requireUser(["mahasiswa"]);
+ const id = z.string().uuid().parse(form.get("id"));
+ const notification = db.select().from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, actor.userId))).get();
+ if (!notification) throw new Error("Notifikasi tidak ditemukan.");
+ const target = new URL(notification.tautan, "http://local");
+ if (target.origin !== "http://local" || !target.pathname.startsWith("/")) throw new Error("Tautan notifikasi tidak valid.");
+ const requestId = target.searchParams.get("requestId");
+ db.update(notifications).set({ dibaca: true }).where(eq(notifications.id, id)).run();
+ if (notification.judul.includes("Persetujuan SKS") && requestId) mencatatPengecekanNotifikasiSks(actor, requestId);
+ redirect(target.pathname + target.search + target.hash);
 }
 export async function tandaiSemuaNotifikasiAction() {
  const actor = await requireUser();
@@ -180,9 +184,23 @@ export async function simulasikanTimerAction(form: FormData) {
  await requireUser(["admin"]);
  const id = z.string().uuid().parse(form.get("requestId"));
  const row = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
- if (!row || row.status !== "MASA_CUTI") throw new Error("Pengajuan yang dipilih tidak sedang menjalani masa cuti.");
+ if (!row || row.status !== "MASA_CUTI" || !row.tanggalMulaiCuti) throw new Error("Timer baru dapat disimulasikan setelah mahasiswa mengunduh arsip cuti.");
  db.update(leaveRequests).set({ tanggalAkhirCuti: new Date(Date.now() - 1000).toISOString() }).where(eq(leaveRequests.id, id)).run();
  prosesMasaCutiBerakhir(id);
  revalidatePath("/dashboard");
+}
+
+export async function pulihkanOtomatisasiAction(form: FormData) {
+ await requireUser(["admin"]);
+ const id = z.string().uuid().parse(form.get("requestId"));
+ const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
+ if (!request) throw new Error("Pengajuan tidak ditemukan.");
+ if (request.status === "MENUNGGU_VALIDASI_FORMULIR") await melanjutkanSetelahPembayaran25(id);
+ else if (request.status === "MENUNGGU_TTD_PIMPINAN") await arsipkanDokumen(id, "surat_pengajuan");
+ else if (request.status === "MASA_CUTI") await arsipkanDokumen(id, "arsip_digital");
+ else if (request.status === "PROSES_SKS") await arsipkanDokumen(id, "surat_pengaktifan");
+ else if (request.status === "MENUNGGU_PEMERIKSAAN_BERKAS") await melanjutkanSetelahBerkasLengkap(id);
+ else throw new Error("Tidak ada otomatisasi tertunda untuk status pengajuan ini.");
+ refresh();
 }
 

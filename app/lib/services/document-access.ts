@@ -23,10 +23,10 @@ const phases: Record<string, number> = {
  MENUNGGU_REVIEW_SKS: 5, MENUNGGU_KRS: 5, SELESAI: 5,
 };
 const documentKinds: Record<Role, string[]> = {
- mahasiswa: ["surat_orang_tua", "ktm", "berkas_tambahan", "ktm_sks", "berkas_sks", "surat_pengajuan", "arsip_digital", "surat_pengaktifan"],
+ mahasiswa: ["surat_orang_tua", "ktm", "berkas_tambahan", "ktm_sks", "berkas_sks", "surat_pengajuan", "arsip_digital", "draft_surat_pengaktifan", "surat_pengaktifan"],
  kaprodi: ["surat_orang_tua", "surat_pengajuan"],
  fakultas: ["surat_orang_tua", "surat_pengajuan"],
- pimpinan_bak: ["surat_orang_tua", "surat_pengajuan", "arsip_digital", "ktm", "berkas_tambahan", "surat_pengaktifan"],
+ pimpinan_bak: ["surat_orang_tua", "surat_pengajuan", "arsip_digital", "ktm", "berkas_tambahan", "draft_surat_pengaktifan", "surat_pengaktifan"],
  dosen_wali: ["ktm_sks", "berkas_sks", "surat_pengaktifan"],
  admin: ["surat_orang_tua", "ktm", "berkas_tambahan", "ktm_sks", "berkas_sks", "surat_pengajuan", "arsip_digital", "surat_pengaktifan"],
 };
@@ -39,7 +39,7 @@ export function canViewRequest(ctx: AccessContext): boolean {
  if (ctx.role === "kaprodi") return approvalStarted.has(ctx.status) && Boolean(ctx.programStudi) && ctx.programStudi === ctx.studentProgramStudi;
  if (ctx.role === "fakultas") return approvalStarted.has(ctx.status) && Boolean(ctx.fakultas) && ctx.fakultas === ctx.studentFakultas;
  if (ctx.role === "pimpinan_bak") return phase >= 2;
- if (ctx.role === "dosen_wali") return ["MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"].includes(ctx.status) && ctx.dosenWaliId === ctx.userId;
+ if (ctx.role === "dosen_wali") return ["PROSES_SKS", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"].includes(ctx.status) && ctx.dosenWaliId === ctx.userId;
  return false;
 }
 export function canViewDocument(ctx: AccessContext): boolean {

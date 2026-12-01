@@ -1,62 +1,65 @@
-# Audit BPMN dan Kode
+# Audit BPMN dan Implementasi Revisi 2
 
-Audit dibuat sebelum perubahan berdasarkan empat file BPMN. Label task di kolom pertama mengikuti nama pada XML; status menunjukkan kondisi akhir implementasi ini.
+Pemetaan ini mencakup start/end event, call activity, task, gateway, timer, sequence flow/join, message flow, lane, dan data store dari keempat XML. Nama BPMN mengikuti ejaan XML, termasuk kapitalisasi/typo yang memang ada pada sumber. Status awal merujuk kode sebelum revisi ini; status akhir merujuk implementasi setelah revisi.
 
-| Elemen BPMN | Padanan kode | Status akhir | Catatan |
-|---|---|---|---|
-| Periode Pengajuan Cuti dibuka | Route formulir mahasiswa | CELAH | Periode selalu diasumsikan terbuka; BPMN tidak menyediakan konfigurasi periode. |
-| Mengakses link formulir online | `submit` dan halaman pengajuan | CELAH | Dicatat saat formulir dikirim, bukan pada page view pertama. |
-| Pengisian Formulir | `actions.ts`, `workflow/engine.ts` | SESUAI | Data dan unggahan disimpan di SQLite/storage privat. |
-| Membuka modul cuti | Event pada `submit`; panel biodata | SESUAI | Biodata konfirmasi tampil sebelum pengiriman. |
-| Mengupload surat orang tua | `saveUpload`, event upload | SESUAI | Path relatif, tipe/ukuran diperiksa, versi lama dipertahankan. |
-| Mengecek status bebas tanggungan | `transisi("submit")` | SESUAI | Dibaca dari baris mahasiswa; attempt pengajuan eksplisit. |
-| Apakah valid? (tanggungan) | Cabang `submit` | SESUAI | Cabang tidak lolos menuju loop revisi. |
-| Mengirim notifikasi tanggungan | `notifyStudent` | SESUAI | Tautan mengarah ke pengajuan terkait. |
-| Merevisi formulir | `reviseLiability` | SESUAI | Tidak mengubah flag tanggungan; admin mencatat konfirmasi universitas. |
-| Menerbitkan tagihan UKT 25% | `submit` | SESUAI | Tagihan bernilai 25% dan memakai nomor attempt. |
-| Mengirim notifikasi pada kaprodi dan fakultas | `notifyRole` | SESUAI | Penerima difilter dengan prodi/fakultas. |
-| Mengecek dan menyetujui pengajuan cuti (Kaprodi/Fakultas) | `approveKaprodi`, `approveFakultas` | SESUAI | Server memeriksa cakupan; aksi cabang selesai tidak ditampilkan lagi. |
-| Gateway join persetujuan | Approval per `attempt` | SESUAI | Join hanya setelah kedua cabang menyetujui; cabang menunggu dibatalkan saat cabang lain menolak. |
-| Mengirim notifikasi persetujuan dan tagihan | `approve*`, `notifyStudent` | SESUAI | URL menyertakan ID pengajuan. |
-| Membayar UKT 25% | `pay25` | SESUAI | Membayar satu tagihan terbit, lalu validasi otomatis berjalan sebagai nested transaction. |
-| Surat Pengajuan diterbitkan | `arsipkanDokumen("surat_pengajuan")` | SESUAI | PDF idempoten disimpan privat dan tampil di daftar dokumen. |
-| Menyerahkan formulir secara online | event di `pay25` | SESUAI | Diletakkan setelah pembayaran dan sebelum validasi. |
-| Validasi formulir otomatis | `jalankanValidasi` | SESUAI | Dipanggil otomatis di dalam transaksi alur `pay25`. |
-| Menerima Formulir; Mengecek Formulir | `jalankanValidasi` | SESUAI | Event masuk ke timeline. |
-| Semester saat ini; Lama cuti; Alasan Cuti; Pengecekan Selesai | Pemeriksaan `cekFormulir` | SESUAI | Semua hasil dan pesan disimpan untuk attempt yang berlaku. |
-| Apakah Valid? (formulir) | Gateway `checks.every` | SESUAI | Lanjut hanya jika ketiga cek berhasil. |
-| Mengirim notifikasi perbaikan; Memperbaiki formulir | engine dan form aksi | SESUAI | Loop mempertahankan hasil pemeriksaan sebelumnya. |
-| Menyimpan biodata ke database | `biodataSnapshot` saat valid | SESUAI | Snapshot menjadi sumber informasi PDF. |
-| Mengubah status secara otomatis di siakad | adapter `siakad.ts` | SESUAI | Dijalankan ketika validasi lolos dan dicatat sebagai Sistem Siakad. |
-| Mengirim notifikasi ke pimpinan | `notifyRole("pimpinan_bak")` | SESUAI | Ditautkan ke pengajuan. |
-| Menyetujui dan tanda tangan digital | `signLeave` | SESUAI | Menyimpan nama, waktu, hash, dan nomor surat. |
-| Mengarsip formulir menjadi arsip digital | `arsipkanDokumen` | CELAH | Pembuatan idempoten; kegagalan PDF setelah transisi tanda tangan belum punya worker retry otomatis. |
-| Mengunduh arsip digital | `/api/files/[id]` | SESUAI | Hanya unduhan pertama pemilik menulis event BPMN; preview tidak mencatat event. |
-| Menjalani masa cuti; Masa cuti selesai | `prosesMasaCutiBerakhir` | SESUAI | Query hanya mengambil tanggal yang jatuh tempo; transisi idempoten. |
-| Mengirim Notifikasi cuti berakhir | fungsi timer | SESUAI | Membuat tagihan aktif kembali berstatus `terbit` dan mengirim notifikasi tertaut. |
-| Membayar UKT | `payReturn` | SESUAI | Pembayaran hanya sekali dari status `CUTI_BERAKHIR`; loop berkas tidak membayar ulang. |
-| Memeriksa Berkas dari database; Apakah berkas lengkap? | `payReturn`, `uploadReturnDocs` | SESUAI | Cek KTM dan berkas tambahan yang tersimpan. |
-| Mengirim notifikasi berkas kurang; Melengkapi berkas; Mengirim Berkas | engine dan aksi unggah | SESUAI | Unggah boleh sebelum pemeriksaan atau setelah diminta, versi dokumen disimpan. |
-| Mengubah status menjadi aktif | adapter `siakad.ts` | SESUAI | Hanya sesudah berkas lengkap. |
-| Menerbitkan Draft Surat Pengaktifan Digital; Mengirim Notifikasi Persetujuan | engine/notifier | SESUAI | Pimpinan menerima antrean bertaut sebelum tanda tangan. |
-| Menandatangani Surat Pengaktifan secara digital | `signReturn` | SESUAI | Hash, nama, dan waktu tersimpan. |
-| Mengirim Surat Pengaktifan Digital (PDF) & Notifikasi | `arsipkanDokumen` | SESUAI | PDF dibuat idempoten; mahasiswa diberi tautan. |
-| Menerima Surat Pengaktifan Kembali | `/api/files/[id]` | SESUAI | Dicatat pada unduhan pertama mahasiswa pemilik. |
-| Mengurus Persetujuan SKS | `requestSks` | SESUAI | Tahap SKS memakai jenis dokumen terpisah. |
-| Input berkas dan KTM pada sistem; Mengambil Berkas dan KTM Mahasiswa dalam database | `ajukanSksAction`, `requestSks` | SESUAI | KTM/berkas SKS dibaca dari DB dan dapat dipratinjau reviewer. |
-| Menghitung nominal sks otomatis | `hitungSks` | SESUAI | Rentang hasil dan review sama-sama 12–24. |
-| Mengirim notifikasi persetujuan prodi | `notifyRole("dosen_wali")` | SESUAI | Hanya Dosen Wali mahasiswa terkait yang diberi notifikasi. |
-| Mereview nominal sks; Memberi persetujuan SKS | `approveSks` | SESUAI | Memeriksa relasi bimbingan dan alasan saat nominal disesuaikan. |
-| Menetapkan dan Update SKS; Mengirim Notifikasi SKS | engine dan adapter Siakad | SESUAI | Menetapkan SKS dan mengirim notifikasi tertaut. |
-| Mengecek Notifikasi SKS | aksi tandai telah dibaca | CELAH | Event idempoten dicatat saat mahasiswa menandai notifikasi SKS dibaca, belum otomatis saat sekadar membuka halaman. |
-| Mengisi KRS secara online; End event Selesai | `KrsPicker`, `submitKrs` | SESUAI | Checkbox menampilkan total; server juga mensyaratkan total tepat. |
-| Message flow antarpool | event workflow dan notifier | SESUAI | Pesan antarpelaku direpresentasikan oleh transisi/event dan notifikasi in-app. |
-| Data store Database dan Siakad | Drizzle/SQLite, `siakad.ts` | SESUAI | Migrasi 0004 mempertahankan data lama; data Siakad disimpan lewat adapter lokal. |
+| BPMN file | Lane/aktor | Task/gateway/event persis dari XML | Implementasi saat ini | Status awal | Perbaikan |
+|---|---|---|---|---|---|
+| `Proses_Utama.bpmn` | Mahasiswa | `Periode Pengajuan Cuti dibuka`; `Mengakses link formulir online` | periode pada rules; event pengajuan | CELAH | Periode tetap menjadi asumsi karena tidak ada aturan kalender di BPMN; akses dan pengajuan dicatat pada event. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Pengisian Formulir` (call activity); `menyerahan formulir secara online` | `ajukanCutiAction`, `submit`, `melanjutkanSetelahPembayaran25` | BUG | Penyerahan dilakukan sesudah end subprocess dan PDF surat pengajuan, tepat sebelum validasi otomatis. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Validasi formulir otomatis` (call activity); `Apakah Valid?` | `jalankanValidasi`, tiga `leaveChecks` dan gateway `checks.every` | SESUAI | Validasi hanya dipanggil setelah PDF terbit; retry tetap dapat melanjutkan status menunggu validasi. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Menyimpan biodata ke database` | `biodataSnapshot` dalam `jalankanValidasi` | SESUAI | Snapshot disimpan hanya pada hasil valid. |
+| `Proses_Utama.bpmn` | Sistem Siakad | `Mengubah status secara otomatis di siakad` | `ubahStatusSiakad` dalam validasi | BUG | Task cuti hanya dijalankan sekali saat validasi lolos; `signLeave` tidak mengubah status Siakad lagi. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengrirm notifikasi ke pimpinan` (XML) | `notifyRole("pimpinan_bak")` | SESUAI | Hanya Pimpinan BAK yang menerima notifikasi tanda tangan cuti. |
+| `Proses_Utama.bpmn` | Pimpinan BAK | `Menyetujui dan tanda tangan digital` | `signLeave` | SESUAI | Policy dan server action membolehkan aksi hanya pada `MENUNGGU_TTD_PIMPINAN`. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengarsip formulir menjadi arsip digital` | `arsipkanDokumen("arsip_digital")` | CELAH | PDF idempoten; pemantauan Admin dapat mencoba ulang otomatisasi jika penyimpanan gagal setelah tanda tangan. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Mengunduh arsip digital` | `/api/files/[id]` | SESUAI | Preview tidak mencatat event unduh; unduhan mahasiswa pemilik mencatat satu event dan memulai timer. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Menjalani Masa cuti` (timer); `Masa cuti selesai` | `memulaiMasaCutiDariUnduhan`, `prosesMasaCutiBerakhir` | BUG | Tanggal timer baru diisi setelah unduhan arsip aktual; tick/simulasi per ID idempoten, event mulai dan selesai dicatat. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengirim Notifikasi cuti berakhir` | `prosesMasaCutiBerakhir`, notifier idempoten | SESUAI | Tagihan aktif kembali dan notifikasi tertaut dibuat dalam satu transaksi idempoten. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Membayar UKT` | `payReturn` | SESUAI | Tagihan dibayar satu kali; pemeriksaan dan loop berkas tidak meminta pembayaran ulang. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Memeriksa Berkas dari database`; `apakah Berkas lengkap ?` | `payReturn`, `uploadReturnDocs` | SESUAI | Cek KTM dan berkas tambahan yang benar-benar tersimpan di database. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengirim notifikasi berkas kurang` | notifikasi pada hasil cek tidak lengkap | SESUAI | Notifikasi hanya dikirim saat berkas belum lengkap. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Melengkapi berkas`; `Mengirim Berkas` | `lengkapiBerkasAction`, `uploadReturnDocs` | SESUAI | Riwayat versi dokumen dipertahankan; berkas kemudian diperiksa ulang. |
+| `Proses_Utama.bpmn` | Sistem Siakad | `Mengubah status menjadi aktif` | `melanjutkanSetelahBerkasLengkap`, adapter Siakad | BUG | Perubahan aktif menunggu berkas lengkap dan draft surat siap; event dan status dikerjakan satu kali. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Menerbitkan Draft Surat Pengaktifan Digital` | `arsipkanDokumen("draft_surat_pengaktifan")` | CELAH | PDF draft privat dibuat sebelum notifikasi dan antrean tanda tangan. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengirim Notifikasi Persetujuan` | `melanjutkanSetelahBerkasLengkap` | SESUAI | Notifikasi tertaut hanya dikirim ke Pimpinan BAK setelah draft tersedia. |
+| `Proses_Utama.bpmn` | Pimpinan BAK | `Menandatangani Surat Pengaktifan secara digital` | `signReturn` | SESUAI | Satu aksi pada status yang ditetapkan; hash, nama, waktu dicatat. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Mengirim Surat Pengaktifan Digital (PDF) & Notifikasi` | `arsipkanDokumen("surat_pengaktifan")` | CELAH | PDF final dan notifikasi idempoten; dapat dipulihkan melalui fungsi teknis Admin. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Menerima Surat Pengaktifan Kembali` | unduh PDF final di `/api/files/[id]` | SESUAI | Event hanya muncul pada unduhan aktual mahasiswa pemilik. |
+| `Proses_Utama.bpmn` | Mahasiswa | `Mengurus Persetujuan SKS` (call activity); `Mengisi KRS secara online`; `Selesai` | `requestSks`, `submitKrs` | BUG | KRS tidak lagi mencatat event pemeriksaan notifikasi; end event dicatat setelah KRS sukses. |
+| `Proses_Utama.bpmn` | Sistem Cuti | `Apakah Valid?`; `apakah Berkas lengkap ?` (gateways) | gateway di engine berbasis semua cek/berkas DB | SESUAI | Hanya hasil otomatis yang mengarahkan loop; tidak ada keputusan penolakan manual. |
+| `Proses_Utama.bpmn` | Semua lane | sequence flow, message flow, data store `Database`, `Siakad` | status SQLite, `process_events`, notifier, adapter Siakad | BUG | Urutan event dan pengiriman ke lane penerima diselaraskan; aksi teknis Admin tidak dicatat sebagai task BPMN. |
+| `Proses_Pengisian_Formulir.bpmn` | Mahasiswa | `Mulai mengisi formulir`; `Membuka modul cuti`; `Mengupload surat orang tua,` | halaman pengajuan, unggahan privat, event pengajuan | SESUAI | Validasi upload dan path privat dipertahankan; ejaan event disamakan dengan XML. |
+| `Proses_Pengisian_Formulir.bpmn` | Sistem Cuti | `Mengecek status bebas tanggungan`; `Apakah valid?` | baca `students.bebasTanggungan` ketika mengirim formulir | BUG | Aksi Admin `clearLiability` dihapus; Mahasiswa tidak dapat mengubah flag, dan hasil sumber dicatat tiap attempt. |
+| `Proses_Pengisian_Formulir.bpmn` | Sistem Cuti/Mahasiswa | `Mengirim notifikasi tanggungan`; `Merevisi formulir` | notifier dan pengiriman ulang formulir | SESUAI | Loop merekam attempt tanpa menimpa hasil lama; flag tanggungan tidak diubah oleh workflow. |
+| `Proses_Pengisian_Formulir.bpmn` | Sistem Cuti | `Menerbitkan tagihan UKT 25%`; `Mengirim notifikasi pada kaprodi dan fakultas` | `submit`, tagihan attempt, `notifyRole` | SESUAI | Notifikasi hanya pada Kaprodi/Fakultas sesuai prodi/fakultas mahasiswa. |
+| `Proses_Pengisian_Formulir.bpmn` | Kaprodi/Fakultas | `Mengecek dan menyetujui pengajuan cuti` (dua cabang paralel) | `approveKaprodi`, `approveFakultas` dan tabel `approvals` per attempt | BUG | Opsi tolak dan status buatan dihapus; persetujuan wajib dua cabang dan setiap aktor hanya dapat memproses cabangnya sekali. |
+| `Proses_Pengisian_Formulir.bpmn` | Gateway paralel | gateway split/join persetujuan | approvals per tahap, attempt, cakupan staff | SESUAI | Join terjadi hanya setelah Kaprodi dan Fakultas sama-sama menyetujui. |
+| `Proses_Pengisian_Formulir.bpmn` | Sistem Cuti/Mahasiswa | `Mengirim notifikasi persetujuan dan tagihan`; `Membayar ukt 25%`; `Surat Pengajuan diterbitkan` | notifier, invoice, `melanjutkanSetelahPembayaran25`, PDF surat | BUG | PDF surat terbit sebelum penyerahan/validasi utama; penyimpanan PDF, event end, dan retry idempoten. |
+| `Proses_Pengecekan_Formulir.bpmn` | Sistem Cuti | `Menerima Formulir`; `Mengecek Formulir` | `jalankanValidasi` | SESUAI | Otomatis dan hanya berjalan setelah pembayaran serta surat pengajuan. |
+| `Proses_Pengecekan_Formulir.bpmn` | Sistem Cuti | `Melakukan pengecekan` (parallel split); `Semester saat ini`; `Lama cuti`; `Alasan Cuti`; parallel join; `Pengecekan Selesai`; `selesai` | tiga hasil `leaveChecks`, `cekFormulir`, join `checks.every` | SESUAI | Ketiga pemeriksaan ditulis per attempt beserta pesan kegagalan. |
+| `Proses_Pengecekan_Formulir.bpmn` | Semua lane | sequence flow parallel, data store Database | SQLite dan event timeline | SESUAI | Join menunggu seluruh hasil; tidak ada aksi keputusan manual petugas. |
+| `Proses_Persetujuan_SKS.bpmn` | Mahasiswa | `Membutuhkan Persetujuan SKS`; `Input berkas dan KTM pada sistem` | upload KTM/berkas, `requestSks` | BUG | Task dicatat sebelum aktivitas Sistem Cuti, dengan dokumen tersimpan dan pemilik terverifikasi. |
+| `Proses_Persetujuan_SKS.bpmn` | Sistem Cuti | `Mengambil  Berkas dan KTM Mahasiswa dalam database`; `Menghitung nominal sks otomatis`; `Mengirim notifikasi persetujuan prodi` | baca dokumen, `hitungSks`, notifier Dosen Wali | SESUAI | Notifikasi ditujukan hanya kepada pembimbing yang ditugaskan. |
+| `Proses_Persetujuan_SKS.bpmn` | Prodi/dosen wali | `Mereview nominal sks`; `Memberi persetujuan SKS` | `approveSks` | BUG | Review dan persetujuan terpisah dalam timeline; hanya wali mahasiswa terkait, dalam rentang SKS valid. |
+| `Proses_Persetujuan_SKS.bpmn` | Sistem Cuti/Siakad | `Menetapkan dan Update SKS`; `Mengirim Notifikasi SKS` | adapter Siakad, notifier | SESUAI | Update dan notifikasi setelah persetujuan, dijalankan dalam transaksi yang sama. |
+| `Proses_Persetujuan_SKS.bpmn` | Mahasiswa | `Mengecek Notifikasi SKS`; `Persetujuan SKS selesai` | tombol buka notifikasi dan `mencatatPengecekanNotifikasiSks` | BUG | Event hanya ketika notifikasi dibuka, idempoten, dan tidak lagi ditulis oleh pengiriman KRS. |
+| `Proses_Persetujuan_SKS.bpmn` | Semua lane | start/end event, sequence flow, data store Database/Siakad | status SKS, notifikasi, `process_events` | SESUAI | Urutan input → hitung → review → persetujuan → Siakad/notifikasi → pemeriksaan mahasiswa dijaga. |
 
-## Celah yang tersisa
+## Policy akses
 
-- Tidak ada pengaturan periode pengajuan pada BPMN; form saat ini selalu tersedia.
-- Event `Mengakses link formulir online` belum direkam pada kunjungan pertama halaman.
-- Jika generasi PDF gagal setelah status tanda tangan berhasil berubah, belum ada retry otomatis terjadwal.
-- Event `Mengecek Notifikasi SKS` direkam pada aksi tandai dibaca, bukan pada page view.
-- Pemeriksaan HTTP end-to-end dengan cookie sesi belum dijalankan; smoke menguji fungsi akses murni, sementara endpoint menerapkan matriks yang sama.
+| Role | Antrean/aksi yang tersedia |
+|---|---|
+| Mahasiswa | Pengajuan milik sendiri, pembayaran, berkas, SKS/KRS, dokumen milik sendiri. |
+| Kaprodi | Cabang persetujuan Kaprodi saja untuk program studi yang sama; tanpa penolakan atau tanda tangan BAK. |
+| Fakultas | Cabang persetujuan Fakultas saja untuk fakultas yang sama; tanpa penolakan atau tanda tangan BAK. |
+| Pimpinan BAK | Tanda tangan cuti dan surat pengaktifan pada status yang tepat; tanpa aksi Kaprodi/Fakultas, review SKS, atau timer. |
+| Dosen Wali | Review/persetujuan SKS untuk mahasiswa bimbingan; dokumen SKS dan surat pengaktifan yang relevan. |
+| Admin Sistem | Pemantauan baca-saja, simulasi timer per ID, dan pemulihan otomatisasi; tidak dapat menjalankan persetujuan bisnis atau mengubah flag tanggungan. |
+
+Policy aksi ada di `app/lib/auth/workflow-policy.ts`; cakupan dokumen dan pengajuan diperiksa server-side di `document-access.ts`, route berkas, dan workflow engine.
+
+## Sisa pemeriksaan
+
+- BPMN tidak menentukan jadwal periode pengajuan; konfigurasi masih menganggap periode terbuka.
+- Pemeriksaan HTTP end-to-end dengan cookie sesi dan uji browser langsung tidak dijalankan dalam smoke test; fungsi policy dan backend diuji langsung, route dibangun oleh Next.js.
+- Recovery otomatisasi membutuhkan Admin memilih aksi teknis setelah kegagalan; tidak ada worker terjadwal karena stack proyek tidak menjalankan worker latar belakang.
