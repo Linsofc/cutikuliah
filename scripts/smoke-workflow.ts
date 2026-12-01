@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, sqlite } from "@/app/db/client";
 import { approvals, courseCatalog, documents, invoices, krsSelections, leaveChecks, leaveRequests, notifications, processEvents, siakadRecords, sksRequests, students, users } from "@/app/db/schema";
 import type { Role, Session } from "@/app/lib/auth/session";
-import { jalankanValidasi, prosesMasaCutiBerakhir, transisi } from "@/app/lib/workflow/engine";
+import { prosesMasaCutiBerakhir, transisi } from "@/app/lib/workflow/engine";
 import { arsipkanDokumen, buatPdfRequest } from "@/app/lib/services/pdf";
+import { canViewDocument, canViewRequest } from "@/app/lib/services/document-access";
+import { kirimNotifikasi } from "@/app/lib/services/notifier";
 
 const testUsers: { id: string; email: string; nama: string; role: Role }[] = [];
 const testStudents: string[] = [];
@@ -16,8 +20,14 @@ const notificationsBefore = new Set(db.select().from(notifications).all().map((r
 function makeSession(userId: string, nama: string, role: Role): Session { return { userId, nama, role, email: `${userId}@smoke.test` }; }
 function createIdentity(semester: number, bebas: boolean) {
  const userId = randomUUID(); const studentId = randomUUID();
+ const wali = db.select().from(users).all().find((row) => row.role === "dosen_wali" && row.email === "dosenwali@demo.id");
  db.insert(users).values({ id: userId, nama: "Smoke Mahasiswa", email: `${userId}@smoke.test`, role: "mahasiswa", passwordHash: "smoke" }).run();
- db.insert(students).values({ id: studentId, userId, nim: userId.slice(0, 10), programStudi: "Informatika", fakultas: "Teknik", semesterSaatIni: semester, ukt: 6000000, ipk: 3.25, bebasTanggungan: bebas }).run();
+ const createdUser = db.select().from(users).where(eq(users.id, userId)).get()!;
+ assert.ok(Date.parse(createdUser.createdAt) && !createdUser.createdAt.includes("datetime"), "Timestamp default pengguna harus berupa ISO date, bukan SQL literal.");
+ kirimNotifikasi(userId, "Timestamp smoke", "Memeriksa waktu notifikasi.");
+ const notification = db.select().from(notifications).all().find((row) => row.userId === userId)!;
+ assert.ok(Date.parse(notification.waktu) && !notification.waktu.includes("datetime"), "Timestamp notifikasi harus berupa ISO date.");
+ db.insert(students).values({ id: studentId, userId, nim: userId.slice(0, 10), programStudi: "Informatika", fakultas: "Teknik", dosenWaliId: wali?.id, semesterSaatIni: semester, ukt: 6000000, ipk: 3.25, bebasTanggungan: bebas }).run();
  db.insert(siakadRecords).values({ id: randomUUID(), studentId, statusAkademik: "aktif" }).run();
  testUsers.push({ id: userId, email: `${userId}@smoke.test`, nama: "Smoke Mahasiswa", role: "mahasiswa" }); testStudents.push(studentId);
  return { userId, studentId, actor: makeSession(userId, "Smoke Mahasiswa", "mahasiswa") };
@@ -25,7 +35,8 @@ function createIdentity(semester: number, bebas: boolean) {
 function createRequest(studentId: string, semester: number, alasan = "Keperluan keluarga yang membutuhkan waktu cukup lama.") {
  const id = randomUUID(); testRequests.push(id);
  db.insert(leaveRequests).values({ id, studentId, semesterCuti: semester, lamaCuti: 1, alasan, kategoriAlasan: "keluarga" }).run();
- db.insert(documents).values({ id: randomUUID(), requestId: id, jenis: "surat_orang_tua", namaFile: "surat-orang-tua.pdf", path: "storage/smoke-parent.pdf", mime: "application/pdf", ukuran: 10, uploadedBy: db.select().from(students).where(eq(students.id, studentId)).get()!.userId }).run();
+ const name = `${randomUUID()}.pdf`; fsSync.mkdirSync(path.join(process.cwd(), "storage"), { recursive: true }); fsSync.writeFileSync(path.join(process.cwd(), "storage", name), "%PDF-1.4\n% smoke fixture\n"); generatedFiles.push(path.join(process.cwd(), "storage", name));
+ db.insert(documents).values({ id: randomUUID(), requestId: id, jenis: "surat_orang_tua", namaFile: "surat-orang-tua.pdf", path: name, mime: "application/pdf", ukuran: 10, uploadedBy: db.select().from(students).where(eq(students.id, studentId)).get()!.userId }).run();
  return id;
 }
 function status(id: string) { return db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get()!.status; }
@@ -48,17 +59,22 @@ async function main() {
  const wali = db.select().from(users).all().find((user) => user.role === "dosen_wali")!;
  const { studentId, actor } = createIdentity(4, true);
  const requestId = createRequest(studentId, 4);
+ assert.throws(() => transisi("pay25", actor, requestId), /Transisi tidak diizinkan/);
+ assert.throws(() => transisi("submit", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), requestId), /Peran Anda/);
+ const otherStudent = createIdentity(4, true);
+ assert.throws(() => transisi("submit", otherStudent.actor, requestId), /bukan milik Anda/);
  transisi("submit", actor, requestId);
  assertStatus(requestId, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), requestId);
  assertStatus(requestId, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), requestId);
  assertStatus(requestId, "MENUNGGU_PEMBAYARAN_UKT_25");
+ assert.equal(db.select().from(invoices).all().find((row) => row.requestId === requestId && row.jenis === "ukt_25_persen")?.attemptNo, 1);
  assert.equal(db.select().from(approvals).all().filter((row) => row.requestId === requestId && row.keputusan === "disetujui").length, 2);
  transisi("pay25", actor, requestId);
- assertStatus(requestId, "MENUNGGU_VALIDASI_FORMULIR");
- assert.equal(jalankanValidasi(requestId), "MENUNGGU_TTD_PIMPINAN");
  assertStatus(requestId, "MENUNGGU_TTD_PIMPINAN");
+ generatedFiles.push((await arsipkanDokumen(requestId, "surat_pengajuan")).path);
+ assert.ok(db.select().from(documents).where(eq(documents.requestId, requestId)).all().some((doc) => doc.jenis === "surat_pengajuan"));
  assert.equal(db.select().from(leaveChecks).all().filter((row) => row.requestId === requestId && row.jenis !== "bebas_tanggungan" && row.lolos).length, 3);
  transisi("signLeave", makeSession(pimpinan.id, pimpinan.nama, "pimpinan_bak"), requestId);
  assertStatus(requestId, "MASA_CUTI");
@@ -67,19 +83,21 @@ async function main() {
  assert.equal(new TextDecoder().decode(archivePdf.bytes.slice(0, 5)), "%PDF-");
  generatedFiles.push((await arsipkanDokumen(requestId, "arsip_digital")).path);
  db.update(leaveRequests).set({ tanggalAkhirCuti: new Date(Date.now() - 1000).toISOString() }).where(eq(leaveRequests.id, requestId)).run();
+ const futureId = createRequest(studentId, 4); db.update(leaveRequests).set({ status: "MASA_CUTI", tanggalAkhirCuti: new Date(Date.now() + 86400000).toISOString() }).where(eq(leaveRequests.id, futureId)).run();
  assert.equal(prosesMasaCutiBerakhir(), 1);
+ assertStatus(futureId, "MASA_CUTI");
  assertStatus(requestId, "CUTI_BERAKHIR");
+ for (const jenis of ["ktm", "berkas_tambahan"]) { const name = `${randomUUID()}.pdf`; fsSync.writeFileSync(path.join(process.cwd(), "storage", name), "%PDF-1.4\n% smoke fixture\n"); generatedFiles.push(path.join(process.cwd(), "storage", name)); db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: `${jenis}.pdf`, path: name, mime: "application/pdf", ukuran: 10, uploadedBy: actor.userId }).run(); }
  transisi("payReturn", actor, requestId);
- assertStatus(requestId, "PERLU_LENGKAPI_BERKAS");
- for (const jenis of ["ktm", "berkas_tambahan"]) db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: `${jenis}.pdf`, path: `storage/${jenis}.pdf`, mime: "application/pdf", ukuran: 10, uploadedBy: actor.userId }).run();
- transisi("uploadReturnDocs", actor, requestId);
  assertStatus(requestId, "MENUNGGU_TTD_SURAT_PENGAKTIFAN");
+ assert.throws(() => transisi("payReturn", actor, requestId), /Transisi tidak diizinkan/);
  transisi("signReturn", makeSession(pimpinan.id, pimpinan.nama, "pimpinan_bak"), requestId);
  assertStatus(requestId, "PROSES_SKS");
  assert.ok(db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get()?.ttdAktifWaktu);
  const activationPdf = await buatPdfRequest(requestId, "surat_pengaktifan");
  assert.equal(new TextDecoder().decode(activationPdf.bytes.slice(0, 5)), "%PDF-");
  generatedFiles.push((await arsipkanDokumen(requestId, "surat_pengaktifan")).path);
+ for (const jenis of ["ktm_sks", "berkas_sks"]) { const name = `${randomUUID()}.pdf`; fsSync.writeFileSync(path.join(process.cwd(), "storage", name), "%PDF-1.4\n% smoke fixture\n"); generatedFiles.push(path.join(process.cwd(), "storage", name)); db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: `${jenis}.pdf`, path: name, mime: "application/pdf", ukuran: 10, uploadedBy: actor.userId }).run(); }
  transisi("requestSks", actor, requestId);
  assertStatus(requestId, "MENUNGGU_REVIEW_SKS");
  const calculated = db.select().from(sksRequests).all().find((row) => row.requestId === requestId)!.nominalSksHitung;
@@ -98,7 +116,13 @@ async function main() {
  assertStatus(liabilityRequest, "PERLU_REVISI_TANGGUNGAN");
  transisi("reviseLiability", liability.actor, liabilityRequest);
  transisi("submit", liability.actor, liabilityRequest);
+ assertStatus(liabilityRequest, "PERLU_REVISI_TANGGUNGAN");
+ assert.equal(db.select().from(students).where(eq(students.id, liability.studentId)).get()?.bebasTanggungan, false);
+ assert.throws(() => transisi("pay25", liability.actor, liabilityRequest), /Transisi tidak diizinkan/);
+ transisi("clearLiability", makeSession(db.select().from(users).all().find((user) => user.role === "admin")!.id, "Admin", "admin"), liabilityRequest);
+ transisi("submit", liability.actor, liabilityRequest);
  assertStatus(liabilityRequest, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
+ assert.equal(db.select().from(leaveRequests).where(eq(leaveRequests.id, liabilityRequest)).get()?.attempt, 3);
 
  const invalid = createIdentity(4, true);
  const invalidRequest = createRequest(invalid.studentId, 4, "Keluarga.");
@@ -106,28 +130,66 @@ async function main() {
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), invalidRequest);
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), invalidRequest);
  transisi("pay25", invalid.actor, invalidRequest);
- assert.equal(jalankanValidasi(invalidRequest), "PERLU_PERBAIKAN_FORMULIR");
+ assertStatus(invalidRequest, "PERLU_PERBAIKAN_FORMULIR");
  db.update(leaveRequests).set({ alasan: "Keperluan keluarga yang membutuhkan waktu cukup lama." }).where(eq(leaveRequests.id, invalidRequest)).run();
  transisi("submit", invalid.actor, invalidRequest);
  assertStatus(invalidRequest, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), invalidRequest);
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), invalidRequest);
  transisi("pay25", invalid.actor, invalidRequest);
- assert.equal(jalankanValidasi(invalidRequest), "MENUNGGU_TTD_PIMPINAN");
+ assertStatus(invalidRequest, "MENUNGGU_TTD_PIMPINAN");
  assert.equal(db.select().from(leaveChecks).all().filter((row) => row.requestId === invalidRequest && row.jenis === "semester_saat_ini").length, 2);
+ const invalidChecks = db.select().from(leaveChecks).all().filter((row) => row.requestId === invalidRequest && row.percobaanKe === 1 && row.jenis !== "bebas_tanggungan");
+ assert.equal(invalidChecks.length, 3);
+ assert.ok(invalidChecks.some((check) => !check.lolos && check.pesan.length > 0));
 
  const rejected = createIdentity(4, true);
  const rejectedRequest = createRequest(rejected.studentId, 4);
  transisi("submit", rejected.actor, rejectedRequest);
- transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), rejectedRequest);
- transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), rejectedRequest, "Dokumen alasan perlu diperjelas.", { decision: "ditolak" });
+ transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), rejectedRequest, "Dokumen alasan perlu diperjelas.", { decision: "ditolak" });
  assertStatus(rejectedRequest, "PERLU_PERBAIKAN_FORMULIR");
+ assert.ok(db.select().from(approvals).all().some((row) => row.requestId === rejectedRequest && row.tahap === "fakultas" && row.keputusan === "dibatalkan"));
  db.update(leaveRequests).set({ alasan: "Keperluan keluarga yang membutuhkan waktu cukup lama." }).where(eq(leaveRequests.id, rejectedRequest)).run();
  transisi("submit", rejected.actor, rejectedRequest);
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), rejectedRequest);
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), rejectedRequest);
  assertStatus(rejectedRequest, "MENUNGGU_PEMBAYARAN_UKT_25");
- console.log("Smoke workflow lulus: happy path, gateway paralel, timer, loop revisi, rejection recovery, dan PDF.");
+ assert.equal(db.select().from(leaveRequests).where(eq(leaveRequests.id, rejectedRequest)).get()?.attempt, 2);
+ assert.equal(db.select().from(invoices).all().filter((row) => row.requestId === rejectedRequest).at(-1)?.attemptNo, 2);
+
+ const missing = createIdentity(4, true);
+ const missingRequest = createRequest(missing.studentId, 4);
+ db.update(leaveRequests).set({ status: "MASA_CUTI", tanggalAkhirCuti: new Date(Date.now() - 1000).toISOString() }).where(eq(leaveRequests.id, missingRequest)).run();
+ assert.equal(prosesMasaCutiBerakhir(missingRequest), 1);
+ assert.equal(db.select().from(invoices).all().filter((row) => row.requestId === missingRequest && row.jenis === "ukt_aktif_kembali").length, 1);
+ transisi("payReturn", missing.actor, missingRequest);
+ assertStatus(missingRequest, "PERLU_LENGKAPI_BERKAS");
+ assert.equal(db.select().from(invoices).all().filter((row) => row.requestId === missingRequest && row.jenis === "ukt_aktif_kembali" && row.status === "dibayar").length, 1);
+ for (const jenis of ["ktm", "berkas_tambahan"]) { const name = `${randomUUID()}.pdf`; fsSync.writeFileSync(path.join(process.cwd(), "storage", name), "%PDF-1.4\n% smoke fixture\n"); generatedFiles.push(path.join(process.cwd(), "storage", name)); db.insert(documents).values({ id: randomUUID(), requestId: missingRequest, jenis, namaFile: `${jenis}.pdf`, path: name, mime: "application/pdf", ukuran: 10, uploadedBy: missing.actor.userId }).run(); }
+ transisi("uploadReturnDocs", missing.actor, missingRequest);
+ assertStatus(missingRequest, "MENUNGGU_TTD_SURAT_PENGAKTIFAN");
+ assert.equal(db.select().from(invoices).all().filter((row) => row.requestId === missingRequest && row.jenis === "ukt_aktif_kembali").length, 1);
+
+ const accessStatuses = ["DRAFT", "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", "MENUNGGU_TTD_PIMPINAN", "MASA_CUTI", "CUTI_BERAKHIR", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"];
+ const accessKinds = ["surat_orang_tua", "ktm", "berkas_tambahan", "ktm_sks", "berkas_sks", "surat_pengajuan", "arsip_digital", "surat_pengaktifan"];
+ const accessRoles = ["mahasiswa", "kaprodi", "fakultas", "pimpinan_bak", "dosen_wali", "admin"] as const;
+ for (const role of accessRoles) for (const status of accessStatuses) for (const scopeVariant of ["own", "same", "other"] as const) for (const documentKind of accessKinds) {
+  const context = { role, userId: scopeVariant === "own" ? actor.userId : scopeVariant === "same" ? wali.id : randomUUID(), ownerId: actor.userId, status, documentKind, programStudi: scopeVariant === "other" ? "Program Lain" : "Informatika", fakultas: scopeVariant === "other" ? "Fakultas Lain" : "Teknik", studentProgramStudi: "Informatika", studentFakultas: "Teknik", dosenWaliId: wali.id };
+  assert.equal(typeof canViewRequest(context), "boolean");
+  assert.equal(typeof canViewDocument(context), "boolean");
+ }
+ const baseScope = { userId: actor.userId, ownerId: actor.userId, status: "MENUNGGU_REVIEW_SKS", studentProgramStudi: "Informatika", studentFakultas: "Teknik", dosenWaliId: wali.id };
+ assert.equal(canViewRequest({ ...baseScope, role: "kaprodi", status: "DRAFT", programStudi: "Informatika" }), false);
+ assert.equal(canViewRequest({ ...baseScope, role: "kaprodi", programStudi: "Informatika" }), true);
+ assert.equal(canViewRequest({ ...baseScope, role: "fakultas", fakultas: "Fakultas Lain" }), false);
+ assert.equal(canViewRequest({ ...baseScope, role: "pimpinan_bak", status: "MENUNGGU_TTD_PIMPINAN" }), true);
+ assert.equal(canViewRequest({ ...baseScope, role: "pimpinan_bak", status: "MENUNGGU_PEMBAYARAN_UKT_25" }), false);
+ assert.equal(canViewRequest({ ...baseScope, role: "dosen_wali", status: "PROSES_SKS" }), false);
+ assert.equal(canViewDocument({ ...baseScope, role: "kaprodi", userId: kaprodi.id, programStudi: "Program Lain", documentKind: "surat_orang_tua" }), false);
+ assert.equal(canViewDocument({ ...baseScope, role: "dosen_wali", userId: randomUUID(), documentKind: "ktm_sks" }), false);
+ assert.equal(canViewDocument({ ...baseScope, role: "dosen_wali", userId: wali.id, documentKind: "ktm_sks" }), true);
+ assert.equal(canViewDocument({ ...baseScope, role: "kaprodi", userId: kaprodi.id, programStudi: "Informatika", documentKind: "ktm_sks" }), false);
+ console.log("Smoke workflow lulus: happy path, gateway paralel, timer, loop tanggungan/formulir/berkas, attempt, dokumen, dan matriks akses.");
 }
 
 async function run() {

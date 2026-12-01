@@ -1,60 +1,57 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { db } from "@/app/db/client";
-import { documents, leaveRequests, processEvents, students } from "@/app/db/schema";
+import { documents, leaveRequests, processEvents, students, users } from "@/app/db/schema";
 import { getSession } from "@/app/lib/auth/session";
-import { buatPdfRequest, type DigitalDocumentKind } from "@/app/lib/services/pdf";
+import { canViewDocument } from "@/app/lib/services/document-access";
 export const runtime = "nodejs";
 
-function allowedForRequest(role: string, ownerId: string | undefined, userId: string, status: string) {
- if (["admin", "pimpinan_bak"].includes(role) || ownerId === userId) return true;
- if (["kaprodi", "fakultas"].includes(role) && status === "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS") return true;
- return role === "dosen_wali" && status === "MENUNGGU_REVIEW_SKS";
-}
-function logDownload(requestId: string, actor: string, status: string, task = "Mengunduh arsip digital") {
- db.insert(processEvents).values({ id: randomUUID(), requestId, bpmnFile: "Proses_Utama.bpmn", bpmnTask: task, aktor: actor, dariStatus: status, keStatus: status, waktu: new Date().toISOString() }).run();
+const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status });
+function storagePath(storedPath: string) {
+ const root = path.resolve(process.cwd(), "storage");
+ const legacyRelative = storedPath.replace(/^storage[\\/]/, "");
+ const resolved = path.isAbsolute(storedPath) ? path.resolve(storedPath) : path.resolve(root, legacyRelative);
+ if (resolved !== root && !resolved.startsWith(root + path.sep)) return null;
+ return resolved;
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
  const user = await getSession();
- if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+ if (!user) return jsonError("Anda harus masuk untuk melihat berkas.", 401);
  const { id } = await params;
  const document = db.select().from(documents).where(eq(documents.id, id)).get();
- if (document) {
-  const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, document.requestId)).get();
-  if (!request) return NextResponse.json({ error: "Pengajuan tidak ditemukan." }, { status: 404 });
-  const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
-  if (!allowedForRequest(user.role, student?.userId, user.userId, request.status)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const storageRoot = path.resolve(process.cwd(), "storage") + path.sep;
-  const filePath = path.resolve(document.path);
-  if (!filePath.startsWith(storageRoot)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  try {
-   const content = await fs.readFile(filePath);
-   const label = document.jenis === "arsip_digital" ? "Mengunduh arsip digital" : document.jenis === "surat_pengaktifan" ? "Menerima Surat Pengaktifan Kembali" : "Mengunduh berkas";
-   logDownload(request.id, user.nama, request.status, label);
-   return new NextResponse(content, { headers: { "Content-Type": document.mime, "Content-Disposition": `attachment; filename="${path.basename(document.namaFile)}"`, "X-Content-Type-Options": "nosniff" } });
-  } catch { return NextResponse.json({ error: "Berkas tidak ditemukan di penyimpanan." }, { status: 404 }); }
- }
+ if (!document) return jsonError("Berkas tidak ditemukan.", 404);
+ const leaveRequest = db.select().from(leaveRequests).where(eq(leaveRequests.id, document.requestId)).get();
+ if (!leaveRequest) return jsonError("Pengajuan terkait tidak ditemukan.", 404);
+ const student = db.select().from(students).where(eq(students.id, leaveRequest.studentId)).get();
+ const account = db.select().from(users).where(eq(users.id, user.userId)).get();
+ if (!student) return jsonError("Data mahasiswa tidak ditemukan.", 404);
+ const scope = {
+  role: user.role, userId: user.userId, ownerId: student.userId, status: leaveRequest.status,
+  documentKind: document.jenis, programStudi: account?.programStudi, fakultas: account?.fakultas,
+  studentProgramStudi: student.programStudi, studentFakultas: student.fakultas, dosenWaliId: student.dosenWaliId,
+ };
+ if (!canViewDocument(scope)) return jsonError("Anda tidak berwenang melihat berkas ini.", 403);
+ const filePath = storagePath(document.path);
+ if (!filePath) return jsonError("Lokasi berkas tidak valid.", 403);
+ let content: Buffer;
+ try { content = await fs.readFile(/*turbopackIgnore: true*/ filePath); }
+ catch { return jsonError("Berkas tercatat, tetapi file fisiknya tidak tersedia.", 410); }
 
- const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
- if (!request) return NextResponse.json({ error: "Not found" }, { status: 404 });
- const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
- if (!allowedForRequest(user.role, student?.userId, user.userId, request.status)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
- if (!["MASA_CUTI", "CUTI_BERAKHIR", "PROSES_SKS", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"].includes(request.status)) return NextResponse.json({ error: "Dokumen belum tersedia." }, { status: 409 });
- const returning = ["PROSES_SKS", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"].includes(request.status);
- const kind: DigitalDocumentKind = returning ? "surat_pengaktifan" : "arsip_digital";
- const archived = db.select().from(documents).all().find((row) => row.requestId === request.id && row.jenis === kind);
- let bytes: Uint8Array;
- if (archived) {
-  const storageRoot = path.resolve(process.cwd(), "storage") + path.sep;
-  const filePath = path.resolve(archived.path);
-  if (!filePath.startsWith(storageRoot)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  bytes = await fs.readFile(filePath);
- } else bytes = (await buatPdfRequest(request.id, kind)).bytes;
- const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
- logDownload(request.id, user.nama, request.status, returning ? "Menerima Surat Pengaktifan Kembali" : "Mengunduh arsip digital");
- return new NextResponse(body, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${returning ? "surat-pengaktifan" : "arsip-cuti"}-${student?.nim ?? id}.pdf"` } });
+ const url = new URL(request.url);
+ const download = url.searchParams.get("download") === "1";
+ const disposition = download ? "attachment" : "inline";
+ const encodedName = encodeURIComponent(path.basename(document.namaFile)).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+ if (download && user.role === "mahasiswa" && student.userId === user.userId && ["arsip_digital", "surat_pengaktifan"].includes(document.jenis)) {
+  const task = document.jenis === "arsip_digital" ? "Mengunduh arsip digital" : "Menerima Surat Pengaktifan Kembali";
+  const exists = db.select().from(processEvents).where(and(eq(processEvents.requestId, leaveRequest.id), eq(processEvents.bpmnTask, task), eq(processEvents.aktor, user.nama))).get();
+  if (!exists) db.insert(processEvents).values({ id: randomUUID(), requestId: leaveRequest.id, bpmnFile: "Proses_Utama.bpmn", bpmnTask: task, aktor: user.nama, dariStatus: leaveRequest.status, keStatus: leaveRequest.status, waktu: new Date().toISOString() }).run();
+ }
+ return new NextResponse(new Uint8Array(content), { headers: {
+  "Content-Type": document.mime, "Content-Disposition": `${disposition}; filename*=UTF-8''${encodedName}`,
+  "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+ } });
 }

@@ -8,11 +8,12 @@ Portal fullstack Next.js untuk alur pengajuan cuti akademik dan pengaktifan kemb
 npm install
 Copy-Item .env.example .env.local
 # isi AUTH_SECRET dan TICK_SECRET di .env.local
-npm run db:generate
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
+
+`npm run db:fresh` menghapus file database pada `DATABASE_URL` (default `data/app.db`), membuat database kosong, memigrasikan, lalu mengisi seed. Untuk uji aman tanpa menyentuh database aktif, jalankan dengan `DATABASE_URL` yang diarahkan ke file sementara.
 
 Node.js LTS diperlukan untuk `better-sqlite3`. `.env.local`, database, dan storage tidak masuk git.
 
@@ -30,32 +31,75 @@ Semua akun memakai kata sandi development `CutiDemo123!`.
 | Fakultas | `fakultas@demo.id` |
 | Pimpinan BAK | `pimpinan@demo.id` |
 | Dosen wali | `dosenwali@demo.id` |
+| Kaprodi Sistem Informasi | `kaprodi.si@demo.id` |
+| Fakultas Bisnis | `fakultas.bisnis@demo.id` |
+| Dosen wali Sistem Informasi | `dosenwali.si@demo.id` |
+| Mahasiswa Sistem Informasi | `dimas@demo.id` |
 
 ## Alur dan status
 
 Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; SKS dan KRS → `PROSES_SKS`, `MENUNGGU_KRS`, `SELESAI`.
 
-Setiap aksi workflow memeriksa peran dan status, menyimpan event audit, dan mengubah status di SQLite. Timer diproses ketika halaman dashboard dibuka, melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada akun admin. Simulasi admin mengakhiri masa cuti yang sedang berlangsung agar alur dapat didemokan.
+Setiap aksi workflow memeriksa peran, status, dan cakupan pelaku, menyimpan event audit, dan mengubah status di SQLite. Timer diproses ketika halaman dashboard dibuka, melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada kartu pengajuan tertentu milik admin. `prosesMasaCutiBerakhir` idempoten dan hanya memproses tanggal yang telah lewat.
+
+### Peta status ↔ task BPMN
+
+| Status | Elemen BPMN terkait |
+|---|---|
+| `DRAFT`, `PERLU_REVISI_TANGGUNGAN` | Membuka modul cuti, Mengupload surat orang tua, Mengecek status bebas tanggungan, Merevisi formulir |
+| `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`, `MENUNGGU_PEMBAYARAN_UKT_25` | Menerbitkan tagihan UKT 25%, persetujuan paralel Kaprodi/Fakultas, Membayar UKT 25% |
+| `MENUNGGU_VALIDASI_FORMULIR`, `PERLU_PERBAIKAN_FORMULIR` | Menyerahkan formulir secara online, Validasi formulir otomatis, tiga pengecekan paralel, Mengirim notifikasi perbaikan |
+| `MENUNGGU_TTD_PIMPINAN` | Menyimpan biodata ke database, Mengubah status secara otomatis di siakad, Mengirim notifikasi ke pimpinan |
+| `MASA_CUTI`, `CUTI_BERAKHIR` | Menyetujui dan tanda tangan digital, Mengarsip formulir menjadi arsip digital, Menjalani masa cuti, Masa cuti selesai, Mengirim Notifikasi cuti berakhir |
+| `MENUNGGU_PEMERIKSAAN_BERKAS`, `PERLU_LENGKAPI_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN` | Membayar UKT, Memeriksa Berkas dari database, Melengkapi berkas, Mengirim Berkas, status aktif Siakad, Draft dan tanda tangan surat pengaktifan |
+| `PROSES_SKS`, `MENUNGGU_REVIEW_SKS`, `MENUNGGU_KRS`, `SELESAI` | Input berkas dan KTM, hitung/review/persetujuan SKS, update Siakad, Mengecek Notifikasi SKS, Mengisi KRS secara online |
+
+### Matriks akses dokumen
+
+| Peran | Cakupan pengajuan | Jenis dokumen |
+|---|---|---|
+| Mahasiswa | Pengajuan miliknya | Semua dokumen pengajuan dan SKS |
+| Kaprodi | Program studi yang ditugaskan, mulai tahap persetujuan | Surat orang tua, surat pengajuan |
+| Fakultas | Fakultas yang ditugaskan, mulai tahap persetujuan | Surat orang tua, surat pengajuan |
+| Pimpinan BAK | Mulai menunggu tanda tangan cuti | Surat orang tua, surat pengajuan, arsip digital, KTM, berkas tambahan, surat pengaktifan |
+| Dosen Wali | Mahasiswa bimbingannya, mulai menunggu review SKS | KTM/berkas SKS, surat pengaktifan |
+| Admin | Semua pengajuan | Semua dokumen |
+
+Pratinjau memakai `/api/files/{id}` (PDF inline, gambar ditampilkan di panel). Unduhan memakai `?download=1`. `documents.path` baru disimpan relatif terhadap `storage/`; path absolut dari data lama tetap dibaca bila masih berada di dalam folder `storage/`. Migrasi 0004 menambah cakupan, `attempt`, snapshot biodata, versi dokumen, indeks, dan memperbaiki timestamp lama dengan backfill serta trigger kompatibilitas. Migrasi 0005 menambahkan nomor attempt pada tagihan dan mengisi nilainya dari riwayat cek lama.
 
 ## Asumsi bisnis
 
+- `// ASSUMPTION:` periode pengajuan dianggap selalu terbuka karena BPMN tidak mendefinisikan jadwal atau mekanisme pembukaan periode.
 - `// ASSUMPTION:` minimal semester dua; lama cuti 1–2 semester; alasan wajib minimal 20 karakter dan memiliki kategori. Nilai ada di `app/lib/rules.ts`.
 - `// ASSUMPTION:` bebas tanggungan berupa flag data mahasiswa, bisa diubah admin/database.
 - `// ASSUMPTION:` SKS dihitung dari IPK × 6, dibatasi 12–24.
 - `// ASSUMPTION:` UKT cuti 25% dari nominal UKT mahasiswa. Pembayaran demo disimulasikan lewat aksi bayar.
 - `// ASSUMPTION:` tanda tangan digital adalah simulasi aplikasi, tanpa sertifikat resmi.
 - `// ASSUMPTION:` dokumen pengaktifan wajib terdiri dari KTM dan satu berkas pendukung.
-- `// ASSUMPTION:` revisi tanggungan adalah pernyataan mahasiswa bahwa tunggakan sudah diselesaikan.
-- Jika Kaprodi atau Fakultas menolak, pengajuan kembali ke status perbaikan formulir; approval pada percobaan lama disimpan untuk audit.
+- `// ASSUMPTION:` mahasiswa hanya mengirim revisi dan tidak dapat mengubah flag tanggungan; Admin Sistem Cuti mencatat konfirmasi lunas dari universitas.
+- `// ASSUMPTION:` definisi berkas pengaktifan lengkap adalah KTM dan satu berkas tambahan. Mahasiswa boleh mengunggahnya saat membayar UKT atau melengkapi setelah Sistem Cuti meminta revisi.
+- `// ASSUMPTION:` lama cuti satu semester dihitung enam bulan kalender per semester.
+- Jika Kaprodi atau Fakultas menolak, pengajuan kembali ke loop perbaikan formulir; keputusan cabang yang sudah dibuat dipertahankan per `attempt`, dan cabang tertunda ditandai `dibatalkan`.
+- `// ASSUMPTION:` notifikasi konfirmasi pengiriman formulir adalah kenyamanan aplikasi tambahan yang tidak mengubah status BPMN.
 
 ## Skenario uji manual
 
 1. Login sebagai mahasiswa bebas tanggungan; ajukan cuti, minta persetujuan Kaprodi dan Fakultas dari dua akun, lalu bayar UKT 25%.
 2. Validasi otomatis; login sebagai Pimpinan BAK dan setujui tanda tangan untuk memulai masa cuti.
 3. Untuk demo timer, login sebagai admin dan tekan **Simulasikan masa cuti berakhir**, atau ubah `tanggal_akhir_cuti` ke waktu lampau di SQLite lalu buka dashboard/panggil endpoint tick.
-4. Bayar UKT pengaktifan, unggah KTM dan berkas pendukung, minta tanda tangan Pimpinan BAK, lalu ajukan persetujuan SKS. Jika sistem meminta berkas pada tahap SKS, unggah KTM dan berkas pendukung pada form tersebut. Minta review Dosen Wali, lalu pilih mata kuliah hingga total sama dengan SKS yang ditetapkan.
+4. Setelah masa cuti berakhir, unggah KTM/berkas tambahan bila tersedia, bayar tagihan UKT aktif kembali, minta tanda tangan Pimpinan BAK, lalu ajukan persetujuan SKS dengan unggahan SKS terpisah. Minta review Dosen Wali, lalu centang mata kuliah hingga total sama dengan SKS yang ditetapkan.
 5. Login dengan `tanggungan@demo.id` dan `semester@demo.id` untuk memeriksa validasi tanggungan dan semester.
-6. Untuk mengulang alur dari database kosong, gunakan `npm run db:fresh` (perintah ini menghapus database lokal di `data/`), kemudian login kembali dengan akun demo. `npm run db:smoke` tersedia sebagai pemeriksaan otomatis alur workflow.
+6. `npm run db:smoke` menjalankan skenario otomatis happy path, tiga loop perbaikan, cabang persetujuan, timer due vs future, transisi ilegal, berkas PDF nyata sementara, dan matriks akses. Untuk menjalankan terhadap database sementara di PowerShell, set `DATABASE_URL` ke file kosong lebih dulu, lalu jalankan `npm run db:fresh` dan `npm run db:smoke`.
+
+### Verifikasi pratinjau berkas di browser
+
+1. Mahasiswa mengunggah surat orang tua pada `/mahasiswa/ajukan`; dokumen tampil pada daftar dengan aksi **Lihat** dan **Unduh**.
+2. Login sebagai Kaprodi/Fakultas Informatika. Pada kartu pengajuan, pratinjau surat orang tua dan surat pengajuan tersedia sebelum keputusan.
+3. Login sebagai Pimpinan BAK saat pengajuan menunggu tanda tangan; pratinjau surat pengajuan tersedia sebelum tanda tangan.
+4. Login sebagai Dosen Wali mahasiswa yang dibimbing setelah pengaktifan; pratinjau KTM dan berkas SKS tersedia saat review.
+5. Akun dari program studi/fakultas lain dan Dosen Wali yang tidak membimbing mahasiswa tersebut tidak dapat membuka berkas. Endpoint menolak akses di server.
+
+Uji HTTP langsung `/api/files/[id]` belum menjadi bagian dari `db:smoke`; endpoint diuji pada fungsi kebijakan akses, sedangkan pratinjau browser memakai route handler yang sama.
 
 ## Catatan implementasi
 

@@ -1,15 +1,20 @@
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { db, sqlite } from "@/app/db/client";
 import { courseCatalog, siakadRecords, students, users } from "@/app/db/schema";
 const rows = [
  { nama:"Alya Pratama", email:"mahasiswa@demo.id", role:"mahasiswa" as const, nim:"2301001", semester:4, bebas:true },
  { nama:"Bima Saputra", email:"tanggungan@demo.id", role:"mahasiswa" as const, nim:"2301002", semester:4, bebas:false },
  { nama:"Citra Lestari", email:"semester@demo.id", role:"mahasiswa" as const, nim:"2301003", semester:1, bebas:true },
- { nama:"Dr. Ratna Wijaya", email:"kaprodi@demo.id", role:"kaprodi" as const },
- { nama:"Dewi Fakultas", email:"fakultas@demo.id", role:"fakultas" as const },
+ { nama:"Dimas Nugraha", email:"dimas@demo.id", role:"mahasiswa" as const, nim:"2302001", semester:4, bebas:true, prodi:"Sistem Informasi", fakultas:"Bisnis" },
+ { nama:"Dr. Ratna Wijaya", email:"kaprodi@demo.id", role:"kaprodi" as const, prodi:"Informatika" },
+ { nama:"Dr. Sari Wulandari", email:"kaprodi.si@demo.id", role:"kaprodi" as const, prodi:"Sistem Informasi" },
+ { nama:"Dewi Fakultas", email:"fakultas@demo.id", role:"fakultas" as const, fakultas:"Teknik" },
+ { nama:"Rina Fakultas Bisnis", email:"fakultas.bisnis@demo.id", role:"fakultas" as const, fakultas:"Bisnis" },
  { nama:"Arif Pimpinan", email:"pimpinan@demo.id", role:"pimpinan_bak" as const },
  { nama:"Pak Hadi Wali", email:"dosenwali@demo.id", role:"dosen_wali" as const },
+ { nama:"Bu Maya Wali", email:"dosenwali.si@demo.id", role:"dosen_wali" as const },
  { nama:"Administrator", email:"admin@demo.id", role:"admin" as const },
 ];
 const courses = [
@@ -23,8 +28,11 @@ async function seed() {
 const passHash = await bcrypt.hash("CutiDemo123!", 10);
 for (const row of rows) {
  let user = db.select().from(users).all().find((u)=>u.email===row.email);
- if(!user){const id=randomUUID();db.insert(users).values({id,nama:row.nama,email:row.email,role:row.role,passwordHash:passHash}).run();user=db.select().from(users).all().find((u)=>u.id===id);}
- if(row.role==="mahasiswa" && user && row.nim){const student=db.select().from(students).all().find(s=>s.userId===user.id);if(!student){const id=randomUUID();db.insert(students).values({id,userId:user.id,nim:row.nim,programStudi:"Informatika",fakultas:"Teknik",semesterSaatIni:row.semester!,ukt:6000000,ipk:3.25,bebasTanggungan:row.bebas!}).run();db.insert(siakadRecords).values({id:randomUUID(),studentId:id,statusAkademik:"aktif"}).run();}}
+ const programStudi = "prodi" in row ? row.prodi : null;
+ const fakultas = "fakultas" in row ? row.fakultas : null;
+ if(!user){const id=randomUUID();db.insert(users).values({id,nama:row.nama,email:row.email,role:row.role,passwordHash:passHash,programStudi,fakultas}).run();user=db.select().from(users).all().find((u)=>u.id===id);}
+ else if(programStudi || fakultas) db.update(users).set({programStudi,fakultas}).where(eq(users.id,user.id)).run();
+ if(row.role==="mahasiswa" && user && row.nim){const student=db.select().from(students).all().find(s=>s.userId===user.id);const waliEmail=("prodi" in row && row.prodi === "Sistem Informasi") ? "dosenwali.si@demo.id" : "dosenwali@demo.id";const wali=db.select().from(users).all().find((u)=>u.email===waliEmail);if(!student){const id=randomUUID();db.insert(students).values({id,userId:user.id,nim:row.nim,programStudi:"prodi" in row && row.prodi ? row.prodi : "Informatika",fakultas:"fakultas" in row && row.fakultas ? row.fakultas : "Teknik",dosenWaliId:wali?.id,semesterSaatIni:row.semester!,ukt:6000000,ipk:3.25,bebasTanggungan:row.bebas!}).run();db.insert(siakadRecords).values({id:randomUUID(),studentId:id,statusAkademik:"aktif"}).run();}else if(wali)db.update(students).set({dosenWaliId:wali.id}).where(eq(students.id,student.id)).run();}
 }
 for (const [kode, nama, sks] of courses) {
  const existing = db.select().from(courseCatalog).all().find((course) => course.kode === kode);

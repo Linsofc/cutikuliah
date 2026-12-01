@@ -3,20 +3,20 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/app/db/client";
-import { documents, leaveRequests, notifications, students, users } from "@/app/db/schema";
+import { documents, leaveRequests, notifications, processEvents, students, users } from "@/app/db/schema";
 import { clearSession, requireUser, setSession } from "@/app/lib/auth/session";
 import { prosesMasaCutiBerakhir } from "@/app/lib/workflow/masa-cuti";
 import { membayarUktPengaktifan, mengirimBerkasPengaktifan, menandatanganiSuratPengaktifan } from "@/app/lib/workflow/pengaktifan";
 import { membayarUkt25, merevisiTanggungan, menguploadSuratOrangTua, menandatanganiPersetujuanCuti, menyetujuiOlehFakultas, menyetujuiOlehKaprodi } from "@/app/lib/workflow/pengajuan";
 import { mengajukanPersetujuanSks, mengisiKrs, menyetujuiNominalSks } from "@/app/lib/workflow/sks";
-import { menjalankanValidasiFormulir } from "@/app/lib/workflow/validasi";
 import { arsipkanDokumen } from "@/app/lib/services/pdf";
 import { RULES } from "@/app/lib/rules";
+import { transisi } from "@/app/lib/workflow/engine";
 import type { Session } from "@/app/lib/auth/session";
 
 const MAX_FILE_SIZE = RULES.ukuranMaksimalBerkas;
@@ -26,24 +26,38 @@ const fileTypes: Record<string, { mime: string; kind: string }> = {
  ".jpeg": { mime: "image/jpeg", kind: "jpg" },
  ".png": { mime: "image/png", kind: "png" },
 };
-async function saveUpload(file: FormDataEntryValue | null, requestId: string, jenis: string, actor: Session) {
- if (!(file instanceof File) || file.size === 0) return false;
+async function readValidatedUpload(file: FormDataEntryValue | null, required = false) {
+ if (!(file instanceof File) || file.size === 0) {
+  if (required) throw new Error("Pilih semua dokumen yang diwajibkan.");
+  return null;
+ }
  const ext = path.extname(file.name).toLowerCase();
  const allowed = fileTypes[ext];
  if (!allowed || file.size > MAX_FILE_SIZE || (file.type && file.type !== allowed.mime)) throw new Error("Berkas harus berupa PDF/JPG/PNG dan maksimal 5 MB.");
- const safeName = `${randomUUID()}${ext}`;
- const directory = path.join(process.cwd(), "storage");
- const filePath = path.join(directory, safeName);
- await fs.mkdir(directory, { recursive: true });
  const bytes = new Uint8Array(await file.arrayBuffer());
  const isPdf = allowed.kind === "pdf" && new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-";
  const isJpg = allowed.kind === "jpg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
  const isPng = allowed.kind === "png" && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => bytes[index] === byte);
  if (!isPdf && !isJpg && !isPng) throw new Error("Isi berkas tidak cocok dengan format PDF/JPG/PNG.");
- await fs.writeFile(filePath, bytes);
- const previous = db.select().from(documents).all().filter((doc) => doc.requestId === requestId && doc.jenis === jenis);
- for (const doc of previous) { await fs.rm(doc.path, { force: true }); db.delete(documents).where(eq(documents.id, doc.id)).run(); }
- db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: file.name, path: filePath, mime: allowed.mime, ukuran: file.size, uploadedBy: actor.userId }).run();
+ return { file, ext, allowed, bytes };
+}
+async function validateUploads(entries: (FormDataEntryValue | null)[], required: boolean) {
+ for (const entry of entries) await readValidatedUpload(entry, required);
+}
+async function saveUpload(file: FormDataEntryValue | null, requestId: string, jenis: string, actor: Session) {
+ const validated = await readValidatedUpload(file);
+ if (!validated) return false;
+ const { file: validFile, ext, allowed, bytes } = validated;
+ const safeName = `${randomUUID()}${ext}`;
+ const directory = path.join(process.cwd(), "storage");
+ const filePath = path.join(directory, safeName);
+ try {
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(filePath, bytes);
+  const previous = db.select().from(documents).where(and(eq(documents.requestId, requestId), eq(documents.jenis, jenis))).orderBy(desc(documents.versi)).get();
+  db.insert(documents).values({ id: randomUUID(), requestId, jenis, versi: (previous?.versi ?? 0) + 1, namaFile: validFile.name, path: safeName, mime: allowed.mime, ukuran: validFile.size, uploadedBy: actor.userId }).run();
+ }
+ catch (error) { await fs.rm(filePath, { force: true }); throw error; }
  return true;
 }
 function getOwnedRequest(requestId: string, actor: Session) {
@@ -53,7 +67,7 @@ function getOwnedRequest(requestId: string, actor: Session) {
  if (!student || student.userId !== actor.userId) throw new Error("Pengajuan bukan milik Anda.");
  return { request, student };
 }
-function refresh() { revalidatePath("/dashboard"); revalidatePath("/notifikasi"); }
+function refresh() { revalidatePath("/dashboard"); revalidatePath("/notifikasi"); revalidatePath("/mahasiswa/ajukan"); }
 
 export async function loginAction(form: FormData) {
  const parsed = z.object({ email: z.string().email(), password: z.string().min(1) }).safeParse({ email: form.get("email"), password: form.get("password") });
@@ -70,9 +84,10 @@ export async function ajukanCutiAction(form: FormData) {
  const actor = await requireUser(["mahasiswa"]);
  const input = requestInput.safeParse({ semester: form.get("semester"), lama: form.get("lama"), alasan: form.get("alasan"), kategori: form.get("kategori") });
  if (!input.success) throw new Error("Periksa kembali data pengajuan cuti.");
+ await validateUploads([form.get("suratOrangTua")], true);
  const student = db.select().from(students).where(eq(students.userId, actor.userId)).get();
  if (!student) throw new Error("Profil mahasiswa untuk akun ini belum tersedia. Hubungi admin Sistem Cuti untuk menghubungkan akun dengan data mahasiswa.");
- let request = db.select().from(leaveRequests).all().filter((item) => item.studentId === student.id && item.status !== "SELESAI").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+ let request = db.select().from(leaveRequests).where(and(eq(leaveRequests.studentId, student.id), ne(leaveRequests.status, "SELESAI"))).orderBy(desc(leaveRequests.createdAt)).get();
  if (request && !["DRAFT", "PERLU_REVISI_TANGGUNGAN", "PERLU_PERBAIKAN_FORMULIR"].includes(request.status)) throw new Error("Pengajuan sudah melewati tahap pengisian dan tidak dapat diubah.");
  if (!request) {
   const id = randomUUID();
@@ -81,20 +96,19 @@ export async function ajukanCutiAction(form: FormData) {
  } else db.update(leaveRequests).set({ semesterCuti: input.data.semester, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori, updatedAt: new Date().toISOString() }).where(eq(leaveRequests.id, request.id)).run();
  if (!request) throw new Error("Pengajuan gagal dibuat.");
  await saveUpload(form.get("suratOrangTua"), request.id, "surat_orang_tua", actor);
- await saveUpload(form.get("ktm"), request.id, "ktm", actor);
  menguploadSuratOrangTua(actor, request.id);
  refresh();
- redirect("/dashboard");
 }
 
 export async function lengkapiBerkasAction(form: FormData) {
  const actor = await requireUser(["mahasiswa"]);
  const id = z.string().uuid().parse(form.get("requestId"));
  const { request } = getOwnedRequest(id, actor);
- if (request.status !== "PERLU_LENGKAPI_BERKAS") throw new Error("Pengajuan tidak sedang menunggu kelengkapan berkas.");
+ if (!["CUTI_BERAKHIR", "PERLU_LENGKAPI_BERKAS"].includes(request.status)) throw new Error("Berkas hanya dapat diunggah saat proses pengaktifan kembali.");
+ await validateUploads([form.get("ktm"), form.get("berkasTambahan")], false);
  await saveUpload(form.get("ktm"), id, "ktm", actor);
  await saveUpload(form.get("berkasTambahan"), id, "berkas_tambahan", actor);
- mengirimBerkasPengaktifan(actor, id);
+ if (request.status === "PERLU_LENGKAPI_BERKAS") mengirimBerkasPengaktifan(actor, id);
  refresh();
 }
 
@@ -103,34 +117,35 @@ export async function ajukanSksAction(form: FormData) {
  const id = z.string().uuid().parse(form.get("requestId"));
  const { request } = getOwnedRequest(id, actor);
  if (request.status !== "PROSES_SKS") throw new Error("Pengajuan belum berada pada tahap persetujuan SKS.");
- const ktm = await saveUpload(form.get("ktm"), id, "ktm", actor);
- const additional = await saveUpload(form.get("berkasTambahan"), id, "berkas_tambahan", actor);
+ await validateUploads([form.get("ktm"), form.get("berkasTambahan")], true);
+ const ktm = await saveUpload(form.get("ktm"), id, "ktm_sks", actor);
+ const additional = await saveUpload(form.get("berkasTambahan"), id, "berkas_sks", actor);
  if (!ktm || !additional) throw new Error("Pilih KTM dan berkas pendukung untuk mengajukan persetujuan SKS.");
  mengajukanPersetujuanSks(actor, id);
  refresh();
 }
 
-const actionInput = z.enum(["reviseLiability", "approveKaprodi", "approveFakultas", "pay25", "signLeave", "payReturn", "signReturn", "approveSks"]);
+const actionInput = z.enum(["reviseLiability", "clearLiability", "approveKaprodi", "approveFakultas", "pay25", "signLeave", "payReturn", "signReturn", "approveSks"]);
 export async function transisiAction(form: FormData) {
  const actor = await requireUser();
  const id = z.string().uuid().parse(form.get("requestId"));
  const action = actionInput.parse(form.get("action"));
  const decision = z.enum(["disetujui", "ditolak"]).optional().parse(form.get("decision") || undefined);
- const nominalSks = form.get("nominalSks") ? z.coerce.number().int().min(1).max(24).parse(form.get("nominalSks")) : undefined;
+ const nominalSks = form.get("nominalSks") ? z.coerce.number().int().min(12).max(24).parse(form.get("nominalSks")) : undefined;
  const note = z.string().trim().max(1000).parse(String(form.get("note") ?? ""));
  if (decision === "ditolak" && !note) throw new Error("Catatan wajib diisi saat menolak pengajuan.");
- let status: string;
  switch (action) {
-  case "reviseLiability": status = merevisiTanggungan(actor, id); break;
-  case "approveKaprodi": status = menyetujuiOlehKaprodi(actor, id, decision ?? "disetujui", note); break;
-  case "approveFakultas": status = menyetujuiOlehFakultas(actor, id, decision ?? "disetujui", note); break;
-  case "pay25": status = membayarUkt25(actor, id); break;
-  case "signLeave": status = menandatanganiPersetujuanCuti(actor, id); break;
-  case "payReturn": status = membayarUktPengaktifan(actor, id); break;
-  case "signReturn": status = menandatanganiSuratPengaktifan(actor, id); break;
-  case "approveSks": status = menyetujuiNominalSks(actor, id, nominalSks ?? 0, note); break;
+  case "reviseLiability": merevisiTanggungan(actor, id); break;
+  case "clearLiability": transisi("clearLiability", actor, id); break;
+  case "approveKaprodi": menyetujuiOlehKaprodi(actor, id, decision ?? "disetujui", note); break;
+  case "approveFakultas": menyetujuiOlehFakultas(actor, id, decision ?? "disetujui", note); break;
+  case "pay25": membayarUkt25(actor, id); break;
+  case "signLeave": menandatanganiPersetujuanCuti(actor, id); break;
+  case "payReturn": membayarUktPengaktifan(actor, id); break;
+  case "signReturn": menandatanganiSuratPengaktifan(actor, id); break;
+  case "approveSks": menyetujuiNominalSks(actor, id, nominalSks ?? 0, note); break;
  }
- if (action === "pay25" && status === "MENUNGGU_VALIDASI_FORMULIR") menjalankanValidasiFormulir(id);
+ if (action === "pay25") await arsipkanDokumen(id, "surat_pengajuan");
  if (action === "signLeave") await arsipkanDokumen(id, "arsip_digital");
  if (action === "signReturn") await arsipkanDokumen(id, "surat_pengaktifan");
  refresh();
@@ -148,13 +163,26 @@ export async function tandaiNotifikasiAction(form: FormData) {
  const actor = await requireUser();
  const id = z.string().uuid().parse(form.get("id"));
  db.update(notifications).set({ dibaca: true }).where(and(eq(notifications.id, id), eq(notifications.userId, actor.userId))).run();
+ const notification = db.select().from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, actor.userId))).get();
+ if (notification?.judul.includes("Persetujuan SKS")) {
+  const requestId = new URL(notification.tautan, "http://local").searchParams.get("requestId");
+  const request = requestId ? db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get() : undefined;
+  if (request && actor.role === "mahasiswa" && !db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId!), eq(processEvents.bpmnTask, "Mengecek Notifikasi SKS"))).get()) db.insert(processEvents).values({ id: randomUUID(), requestId: request.id, bpmnFile: "Proses_Persetujuan_SKS.bpmn", bpmnTask: "Mengecek Notifikasi SKS", aktor: actor.nama, dariStatus: request.status, keStatus: request.status, waktu: new Date().toISOString() }).run();
+ }
  revalidatePath("/notifikasi");
 }
-export async function simulasikanTimerAction() {
+export async function tandaiSemuaNotifikasiAction() {
+ const actor = await requireUser();
+ db.update(notifications).set({ dibaca: true }).where(eq(notifications.userId, actor.userId)).run();
+ revalidatePath("/notifikasi");
+}
+export async function simulasikanTimerAction(form: FormData) {
  await requireUser(["admin"]);
- const rows = db.select().from(leaveRequests).all().filter((request) => request.status === "MASA_CUTI");
- for (const request of rows) db.update(leaveRequests).set({ tanggalAkhirCuti: new Date(Date.now() - 1000).toISOString() }).where(eq(leaveRequests.id, request.id)).run();
- prosesMasaCutiBerakhir();
+ const id = z.string().uuid().parse(form.get("requestId"));
+ const row = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
+ if (!row || row.status !== "MASA_CUTI") throw new Error("Pengajuan yang dipilih tidak sedang menjalani masa cuti.");
+ db.update(leaveRequests).set({ tanggalAkhirCuti: new Date(Date.now() - 1000).toISOString() }).where(eq(leaveRequests.id, id)).run();
+ prosesMasaCutiBerakhir(id);
  revalidatePath("/dashboard");
 }
 

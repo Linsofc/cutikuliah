@@ -29,6 +29,20 @@
       "when": 1796109976010,
       "tag": "0003_shocking_norrin_radd",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796130670737,
+      "tag": "0004_audit_scope_and_timestamps",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796134587048,
+      "tag": "0005_invoice_attempt",
+      "breakpoints": true
     }
   ]
 }
