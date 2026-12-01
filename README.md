@@ -11,7 +11,6 @@ Copy-Item .env.example .env.local
 npm run db:generate
 npm run db:migrate
 npm run db:seed
-npm run db:smoke
 npm run dev
 ```
 
@@ -36,7 +35,7 @@ Semua akun memakai kata sandi development `CutiDemo123!`.
 
 Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; SKS dan KRS → `PROSES_SKS`, `MENUNGGU_KRS`, `SELESAI`.
 
-Setiap aksi workflow memeriksa peran dan status, menyimpan event audit, dan mengubah status di SQLite. Timer memproses masa cuti saat halaman terproteksi dibuka, atau melalui `GET /api/tick` dengan header `Authorization: Bearer $TICK_SECRET`.
+Setiap aksi workflow memeriksa peran dan status, menyimpan event audit, dan mengubah status di SQLite. Timer diproses ketika halaman dashboard dibuka, melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada akun admin. Simulasi admin mengakhiri masa cuti yang sedang berlangsung agar alur dapat didemokan.
 
 ## Asumsi bisnis
 
@@ -53,10 +52,10 @@ Setiap aksi workflow memeriksa peran dan status, menyimpan event audit, dan meng
 
 1. Login sebagai mahasiswa bebas tanggungan; ajukan cuti, minta persetujuan Kaprodi dan Fakultas dari dua akun, lalu bayar UKT 25%.
 2. Validasi otomatis; login sebagai Pimpinan BAK dan setujui tanda tangan untuk memulai masa cuti.
-3. Untuk demo timer, ubah `tanggal_akhir_cuti` ke waktu lampau di SQLite, lalu buka halaman terlindungi atau panggil endpoint tick.
-4. Bayar UKT pengaktifan, lengkapi KTM dan berkas pendukung, minta tanda tangan Pimpinan BAK, kirim ulang KTM dan dokumen untuk SKS, minta review Dosen Wali, lalu pilih mata kuliah hingga total sama dengan SKS yang ditetapkan.
+3. Untuk demo timer, login sebagai admin dan tekan **Simulasikan masa cuti berakhir**, atau ubah `tanggal_akhir_cuti` ke waktu lampau di SQLite lalu buka dashboard/panggil endpoint tick.
+4. Bayar UKT pengaktifan, unggah KTM dan berkas pendukung, minta tanda tangan Pimpinan BAK, lalu ajukan persetujuan SKS. Jika sistem meminta berkas pada tahap SKS, unggah KTM dan berkas pendukung pada form tersebut. Minta review Dosen Wali, lalu pilih mata kuliah hingga total sama dengan SKS yang ditetapkan.
 5. Login dengan `tanggungan@demo.id` dan `semester@demo.id` untuk memeriksa validasi tanggungan dan semester.
-6. Jalankan `npm run db:smoke` untuk memeriksa happy path dan loop tanggungan, perbaikan formulir, serta kelengkapan berkas.
+6. Untuk mengulang alur dari database kosong, gunakan `npm run db:fresh` (perintah ini menghapus database lokal di `data/`), kemudian login kembali dengan akun demo. `npm run db:smoke` tersedia sebagai pemeriksaan otomatis alur workflow.
 
 ## Catatan implementasi
 

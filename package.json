@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/prepare-data.mjs && drizzle-kit migrate",
     "db:seed": "tsx app/db/seed.ts",
-    "db:smoke": "tsx scripts/smoke-workflow.ts"
+    "db:smoke": "tsx scripts/smoke-workflow.ts",
+    "db:fresh": "node -e \"require('fs').rmSync('data', { recursive: true, force: true }); require('fs').mkdirSync('data', { recursive: true });\" && npx drizzle-kit migrate && npx tsx app/db/seed.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

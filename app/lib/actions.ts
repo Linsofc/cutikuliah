@@ -41,6 +41,8 @@ async function saveUpload(file: FormDataEntryValue | null, requestId: string, je
  const isPng = allowed.kind === "png" && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => bytes[index] === byte);
  if (!isPdf && !isJpg && !isPng) throw new Error("Isi berkas tidak cocok dengan format PDF/JPG/PNG.");
  await fs.writeFile(filePath, bytes);
+ const previous = db.select().from(documents).all().filter((doc) => doc.requestId === requestId && doc.jenis === jenis);
+ for (const doc of previous) { await fs.rm(doc.path, { force: true }); db.delete(documents).where(eq(documents.id, doc.id)).run(); }
  db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: file.name, path: filePath, mime: allowed.mime, ukuran: file.size, uploadedBy: actor.userId }).run();
  return true;
 }
@@ -63,13 +65,13 @@ export async function loginAction(form: FormData) {
 }
 export async function logoutAction() { await clearSession(); redirect("/login"); }
 
-const requestInput = z.object({ semester: z.coerce.number().int().min(1).max(20), lama: z.coerce.number().int().min(RULES.minimalLamaCuti).max(RULES.maksimalLamaCuti), alasan: z.string().trim().min(1).max(2000), kategori: z.enum(["kesehatan", "ekonomi", "keluarga", "lainnya"]) });
+const requestInput = z.object({ semester: z.coerce.number().int().min(1).max(20), lama: z.coerce.number().int().min(RULES.minimalLamaCuti).max(RULES.maksimalLamaCuti), alasan: z.string().trim().min(RULES.minimalKarakterAlasan, `Alasan minimal ${RULES.minimalKarakterAlasan} karakter.`).max(2000), kategori: z.enum(["kesehatan", "ekonomi", "keluarga", "lainnya"]) });
 export async function ajukanCutiAction(form: FormData) {
  const actor = await requireUser(["mahasiswa"]);
  const input = requestInput.safeParse({ semester: form.get("semester"), lama: form.get("lama"), alasan: form.get("alasan"), kategori: form.get("kategori") });
  if (!input.success) throw new Error("Periksa kembali data pengajuan cuti.");
  const student = db.select().from(students).where(eq(students.userId, actor.userId)).get();
- if (!student) throw new Error("Data mahasiswa tidak ditemukan.");
+ if (!student) throw new Error("Profil mahasiswa untuk akun ini belum tersedia. Hubungi admin Sistem Cuti untuk menghubungkan akun dengan data mahasiswa.");
  let request = db.select().from(leaveRequests).all().filter((item) => item.studentId === student.id && item.status !== "SELESAI").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
  if (request && !["DRAFT", "PERLU_REVISI_TANGGUNGAN", "PERLU_PERBAIKAN_FORMULIR"].includes(request.status)) throw new Error("Pengajuan sudah melewati tahap pengisian dan tidak dapat diubah.");
  if (!request) {
@@ -79,6 +81,7 @@ export async function ajukanCutiAction(form: FormData) {
  } else db.update(leaveRequests).set({ semesterCuti: input.data.semester, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori, updatedAt: new Date().toISOString() }).where(eq(leaveRequests.id, request.id)).run();
  if (!request) throw new Error("Pengajuan gagal dibuat.");
  await saveUpload(form.get("suratOrangTua"), request.id, "surat_orang_tua", actor);
+ await saveUpload(form.get("ktm"), request.id, "ktm", actor);
  menguploadSuratOrangTua(actor, request.id);
  refresh();
  redirect("/dashboard");
