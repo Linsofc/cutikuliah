@@ -9,8 +9,8 @@ export const menguploadSuratOrangTua = (actor: Session, id: string) => transisi(
 export const menyetujuiOlehKaprodi = (actor: Session, id: string, catatan: string, decision: "disetujui" | "ditolak" = "disetujui") => transisi("approveKaprodi", actor, id, catatan, { decision });
 export const menyetujuiOlehFakultas = (actor: Session, id: string, catatan: string, decision: "disetujui" | "ditolak" = "disetujui") => transisi("approveFakultas", actor, id, catatan, { decision });
 export const menyetujuiPengajuanCuti = (actor: Session, id: string) => transisi("approveLeave", actor, id);
-export const membayarUkt25 = (actor: Session, id: string) => transisi("pay25", actor, id);
-export const menandatanganiPersetujuanCuti = (actor: Session, id: string) => transisi("signLeave", actor, id);
+export const membayarUkt25 = (actor: Session, id: string, catatan = "") => transisi("pay25", actor, id, catatan);
+export const menandatanganiPersetujuanCuti = (actor: Session, id: string, catatan = "") => transisi("signLeave", actor, id, catatan);
 export async function melanjutkanSetelahPembayaran25(id: string) {
  const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
  if (!request) throw new Error("Pengajuan tidak ditemukan.");

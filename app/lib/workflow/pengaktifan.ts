@@ -9,11 +9,11 @@ import { ubahStatusSiakad } from "@/app/lib/services/siakad";
 import { catatProcessEvent } from "@/app/lib/services/process-events";
 import type { Session } from "@/app/lib/auth/session";
 import { BERKAS_FORMULIR_AWAL_WAJIB } from "@/app/lib/rules";
-export const membayarUktPengaktifan = (actor: Session, id: string) => {
- transisi("payReturn", actor, id);
+export const membayarUktPengaktifan = (actor: Session, id: string, catatan = "") => {
+ transisi("payReturn", actor, id, catatan);
  mengajukanPersetujuanSks(actor, id);
 };
-export const menandatanganiSuratPengaktifan = (actor: Session, id: string) => transisi("signReturn", actor, id);
+export const menandatanganiSuratPengaktifan = (actor: Session, id: string, catatan = "") => transisi("signReturn", actor, id, catatan);
 const activeStatusesAfterLeave = ["MENUNGGU_TTD_SURAT_PENGAKTIFAN", "PROSES_SKS", "MENUNGGU_REVIEW_SKS", "MENUNGGU_NOTIFIKASI_SKS", "SELESAI"];
 
 export function menyelaraskanStatusSiakad(requestId: string) {

@@ -4,6 +4,7 @@ import { logoutAction } from "@/app/lib/actions";
 import { db } from "@/app/db/client";
 import { notifications } from "@/app/db/schema";
 import { and, count, eq } from "drizzle-orm";
+import { SidebarNav } from "@/app/components/layout/sidebar-nav";
 
 export const runtime = "nodejs";
 
@@ -25,13 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   <aside className="sidebar">
    <Link href="/dashboard" className="brand"><span className="brand-mark">C</span><span>Siklus<span className="brand-sub">SISTEM CUTI AKADEMIK</span></span></Link>
    <div className="role-chip">{names[user.role]}</div>
-   <nav className="nav" aria-label="Navigasi utama">
-    <Link href="/dashboard"><span aria-hidden="true">▦</span><span>Ringkasan</span></Link>
-    <Link href="/pengajuan"><span aria-hidden="true">▤</span><span>{user.role === "mahasiswa" ? "Pengajuan saya" : "Daftar pengajuan"}</span></Link>
-    {user.role === "mahasiswa" && <Link href="/mahasiswa/profil"><span aria-hidden="true">◎</span><span>Profil</span></Link>}
-    <Link href="/notifikasi"><span aria-hidden="true">◉</span><span>Notifikasi {unread > 0 && <b className="nav-count">{unread}</b>}</span></Link>
-    {user.role === "mahasiswa" && <Link href="/mahasiswa/ajukan"><span aria-hidden="true">＋</span><span>Ajukan cuti</span></Link>}
-   </nav>
+   <SidebarNav role={user.role} unread={unread}/>
    <div className="sidebar-bottom">
     {process.env.NODE_ENV !== "production" && <details className="session-diagnostic"><summary>Diagnostik sesi (dev/test)</summary><small>ID: {user.userId}</small><small>Email: {user.email}</small><small>Role: {user.role}</small></details>}
     <div className="user-mini"><span className="avatar">{user.nama.slice(0, 1)}</span><span><b>{user.nama}</b><small>{user.email}</small></span></div>

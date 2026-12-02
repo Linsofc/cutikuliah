@@ -128,7 +128,7 @@ export function transisi(key: ActionKey, actor: Session, requestId: string, note
    const invoice = db.select().from(invoices).where(and(eq(invoices.requestId, requestId), eq(invoices.jenis, "ukt_25_persen"), eq(invoices.status, "terbit"))).orderBy(desc(invoices.createdAt)).get();
    if (!invoice) throw new Error("Tagihan UKT 25% yang belum dibayar tidak ditemukan.");
    db.update(invoices).set({ status: "dibayar", tanggalBayar: new Date().toISOString() }).where(eq(invoices.id, invoice.id)).run();
-   event(requestId, "Proses_Pengisian_Formulir.bpmn", "Membayar ukt 25%", actor.nama, request.status, request.status);
+   event(requestId, "Proses_Pengisian_Formulir.bpmn", "Membayar ukt 25%", actor.nama, request.status, request.status, note || null);
   }
   if (key === "payReturn") {
    const invoice = db.select().from(invoices).where(and(eq(invoices.requestId, requestId), eq(invoices.jenis, "ukt_aktif_kembali"))).get();

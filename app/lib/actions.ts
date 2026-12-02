@@ -73,14 +73,15 @@ export async function loginAction(form: FormData) {
 }
 export async function logoutAction() { await clearSession(); redirect("/login"); }
 
-const requestInput = z.object({ semester: z.coerce.number().int().min(1).max(20), lama: z.coerce.number().int().min(RULES.minimalLamaCuti).max(RULES.maksimalLamaCuti), alasan: z.string().trim().min(RULES.minimalKarakterAlasan, `Alasan minimal ${RULES.minimalKarakterAlasan} karakter.`).max(2000), kategori: z.enum(["kesehatan", "ekonomi", "keluarga", "lainnya"]) });
+const requestInput = z.object({ lama: z.coerce.number().int().min(RULES.minimalLamaCuti).max(RULES.maksimalLamaCuti), alasan: z.string().trim().min(RULES.minimalKarakterAlasan, `Alasan minimal ${RULES.minimalKarakterAlasan} karakter.`).max(2000), kategori: z.enum(["kesehatan", "ekonomi", "keluarga", "lainnya"]) });
 export async function ajukanCutiAction(form: FormData) {
  const actor = await requireUser(["mahasiswa"]);
- const input = requestInput.safeParse({ semester: form.get("semester"), lama: form.get("lama"), alasan: form.get("alasan"), kategori: form.get("kategori") });
+ const input = requestInput.safeParse({ lama: form.get("lama"), alasan: form.get("alasan"), kategori: form.get("kategori") });
  if (!input.success) throw new Error("Periksa kembali data pengajuan cuti.");
- await validateUploads([form.get("suratOrangTua")], true);
  const student = db.select().from(students).where(eq(students.userId, actor.userId)).get();
  if (!student) throw new Error("Profil mahasiswa untuk akun ini belum tersedia. Hubungi admin Sistem Cuti untuk menghubungkan akun dengan data mahasiswa.");
+ if (student.semesterSaatIni < RULES.minimalSemester) throw new Error(`Pengajuan cuti belum dapat dikirim. Syarat minimal adalah semester ${RULES.minimalSemester}; semester pada profil Anda saat ini ${student.semesterSaatIni}.`);
+ await validateUploads([form.get("suratOrangTua")], true);
  let request = db.select().from(leaveRequests).where(and(eq(leaveRequests.studentId, student.id), ne(leaveRequests.status, "SELESAI"))).orderBy(desc(leaveRequests.createdAt)).get();
  if (request && !["DRAFT", "PERLU_REVISI_TANGGUNGAN", "PERLU_REVISI_PERSETUJUAN", "PERLU_PERBAIKAN_FORMULIR"].includes(request.status)) throw new Error("Pengajuan sudah melewati tahap pengisian dan tidak dapat diubah.");
  const attemptNo = request ? (request.status === "DRAFT" ? request.attempt : request.attempt + 1) : 1;
@@ -95,19 +96,19 @@ export async function ajukanCutiAction(form: FormData) {
   ipk: student.ipk,
  }, {
   attemptNo,
-  semesterCuti: input.data.semester,
+  semesterCuti: student.semesterSaatIni,
   lamaCuti: input.data.lama,
   alasan: input.data.alasan,
   kategoriAlasan: input.data.kategori,
  });
  if (!request) {
   const id = randomUUID();
-  db.insert(leaveRequests).values({ id, studentId: student.id, semesterCuti: input.data.semester, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori }).run();
+  db.insert(leaveRequests).values({ id, studentId: student.id, semesterCuti: student.semesterSaatIni, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori }).run();
   request = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get()!;
  }
  if (!request) throw new Error("Pengajuan gagal dibuat.");
  await saveUpload(form.get("suratOrangTua"), request.id, "surat_orang_tua", actor);
- db.update(leaveRequests).set({ semesterCuti: input.data.semester, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori, biodataSnapshot, updatedAt: new Date().toISOString() }).where(eq(leaveRequests.id, request.id)).run();
+ db.update(leaveRequests).set({ semesterCuti: student.semesterSaatIni, lamaCuti: input.data.lama, alasan: input.data.alasan, kategoriAlasan: input.data.kategori, biodataSnapshot, updatedAt: new Date().toISOString() }).where(eq(leaveRequests.id, request.id)).run();
  menguploadSuratOrangTua(actor, request.id);
  refresh();
 }
@@ -120,15 +121,21 @@ export async function transisiAction(form: FormData) {
  const nominalSks = form.get("nominalSks") ? z.coerce.number().int().min(12).max(24).parse(form.get("nominalSks")) : undefined;
  const note = z.string().trim().max(1000).parse(String(form.get("note") ?? ""));
  const decision = z.enum(["disetujui", "ditolak"]).default("disetujui").parse(form.get("decision") ?? undefined);
+ const paymentMethod = ["pay25", "payReturn"].includes(action) ? z.enum(["va_bni", "va_bri", "qris", "transfer"]).parse(form.get("paymentMethod")) : undefined;
+ const paymentConfirmed = ["pay25", "payReturn"].includes(action) ? z.literal("yes").parse(form.get("paymentConfirmed")) : undefined;
+ const signatureConfirmed = ["signLeave", "signReturn"].includes(action) ? z.literal("yes").parse(form.get("signatureConfirmed")) : undefined;
+ const paymentMethodNames = { va_bni: "Virtual Account BNI", va_bri: "Virtual Account BRI", qris: "QRIS", transfer: "Transfer bank" } as const;
+ const paymentNote = paymentMethod && paymentConfirmed ? `Simulasi pembayaran dikonfirmasi melalui ${paymentMethodNames[paymentMethod]}.` : "";
+ const signatureNote = signatureConfirmed ? `Tanda tangan digital dikonfirmasi oleh ${actor.nama}.` : "";
  if (["approveKaprodi", "approveFakultas"].includes(action) && decision === "ditolak" && !note) throw new Error("Catatan alasan wajib diisi saat menolak pengajuan.");
  switch (action) {
   case "approveKaprodi": menyetujuiOlehKaprodi(actor, id, note, decision); break;
   case "approveFakultas": menyetujuiOlehFakultas(actor, id, note, decision); break;
   case "approveLeave": menyetujuiPengajuanCuti(actor, id); break;
-  case "pay25": membayarUkt25(actor, id); break;
-  case "signLeave": menandatanganiPersetujuanCuti(actor, id); break;
-  case "payReturn": membayarUktPengaktifan(actor, id); break;
-  case "signReturn": menandatanganiSuratPengaktifan(actor, id); break;
+  case "pay25": membayarUkt25(actor, id, paymentNote); break;
+  case "signLeave": menandatanganiPersetujuanCuti(actor, id, signatureNote); break;
+  case "payReturn": membayarUktPengaktifan(actor, id, paymentNote); break;
+  case "signReturn": menandatanganiSuratPengaktifan(actor, id, signatureNote); break;
   case "approveSks": menyetujuiNominalSks(actor, id, nominalSks ?? 0, note); break;
  }
  if (action === "pay25") await melanjutkanSetelahPembayaran25(id);
