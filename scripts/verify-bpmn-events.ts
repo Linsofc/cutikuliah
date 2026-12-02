@@ -16,7 +16,7 @@ export function bpmnElementCatalog(root = process.cwd()) {
    const attributes = match[2]!;
    const id = attributes.match(/\bid="([^"]+)"/)?.[1];
    const name = attributes.match(/\bname="([^"]*)"/)?.[1];
-   if (id && name !== undefined) elements.set(id, decodeXml(name));
+   if (id && name !== undefined) elements.set(id, decodeXml(name).replace(/\s+/g, " ").trim());
   }
   catalog.set(file, elements);
  }
@@ -25,7 +25,7 @@ export function bpmnElementCatalog(root = process.cwd()) {
 
 export function assertEventsExistInBpmn(events: ProcessEventInput[], root = process.cwd()) {
  const catalog = bpmnElementCatalog(root);
- const invalid = events.filter((event) => !catalog.get(event.bpmnFile)?.size || ![...catalog.get(event.bpmnFile)!.values()].includes(event.bpmnTask));
+ const invalid = events.filter((event) => !catalog.get(event.bpmnFile)?.size || ![...catalog.get(event.bpmnFile)!.values()].includes(event.bpmnTask.replace(/\s+/g, " ").trim()));
  if (invalid.length) throw new Error(`Event timeline tidak cocok dengan elemen BPMN: ${invalid.map((event) => `${event.bpmnFile}: ${event.bpmnTask}`).join("; ")}`);
  return { eventCount: events.length, elementCount: [...catalog.values()].reduce((total, elements) => total + elements.size, 0) };
 }

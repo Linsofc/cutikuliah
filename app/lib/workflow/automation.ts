@@ -6,6 +6,7 @@ import { hasPendingSystemAutomation } from "@/app/lib/auth/workflow-policy";
 import { arsipkanDokumen } from "@/app/lib/services/pdf";
 import { melanjutkanSetelahBerkasLengkap } from "@/app/lib/workflow/pengaktifan";
 import { melanjutkanSetelahPembayaran25 } from "@/app/lib/workflow/pengajuan";
+import { BERKAS_FORMULIR_AWAL_WAJIB } from "@/app/lib/rules";
 
 export async function pulihkanJobSistemCuti(actor: Session, requestId: string) {
  if (actor.role !== "admin") throw new Error("Hanya Admin Sistem yang dapat menjalankan pemulihan teknis.");
@@ -16,7 +17,7 @@ export async function pulihkanJobSistemCuti(actor: Session, requestId: string) {
   hasValidationEvent: Boolean(db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId), eq(processEvents.bpmnTask, "Validasi formulir otomatis"))).get()),
   hasArchive: requestDocuments.some((document) => document.jenis === "arsip_digital"),
   hasActivationPdf: requestDocuments.some((document) => document.jenis === "surat_pengaktifan"),
-  hasRequiredReturnDocuments: requestDocuments.some((document) => document.jenis === "ktm") && requestDocuments.some((document) => document.jenis === "berkas_tambahan"),
+  hasInitialSubmissionDocuments: BERKAS_FORMULIR_AWAL_WAJIB.every((kind) => requestDocuments.some((document) => document.jenis === kind)),
   hasActivationDraft: requestDocuments.some((document) => document.jenis === "draft_surat_pengaktifan"),
  };
  if (!hasPendingSystemAutomation(actor.role, request.status, signals)) throw new Error("Tidak ada job Sistem Cuti yang tertunda untuk pengajuan ini.");

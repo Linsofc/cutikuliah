@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
-export type DocumentItem = { id: string; jenis: string; namaFile: string; mime: string; ukuran: number; uploadedByName?: string; createdAt: string };
+export type DocumentItem = { id: string; jenis: string; namaFile: string; mime: string; ukuran: number; versi?: number; uploadedByName?: string; createdAt: string };
 const labels: Record<string, string> = { surat_orang_tua: "Surat orang tua", ktm: "KTM", berkas_tambahan: "Berkas tambahan", ktm_sks: "KTM untuk SKS", berkas_sks: "Berkas pendukung SKS", surat_pengajuan: "Surat pengajuan", arsip_digital: "Arsip digital", surat_pengaktifan: "Surat pengaktifan" };
 const sizeLabel = (size: number) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
 

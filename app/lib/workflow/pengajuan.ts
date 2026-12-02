@@ -6,8 +6,9 @@ import { arsipkanDokumen } from "@/app/lib/services/pdf";
 import { catatProcessEvent } from "@/app/lib/services/process-events";
 import type { Session } from "@/app/lib/auth/session";
 export const menguploadSuratOrangTua = (actor: Session, id: string) => transisi("submit", actor, id);
-export const menyetujuiOlehKaprodi = (actor: Session, id: string, catatan: string) => transisi("approveKaprodi", actor, id, catatan);
-export const menyetujuiOlehFakultas = (actor: Session, id: string, catatan: string) => transisi("approveFakultas", actor, id, catatan);
+export const menyetujuiOlehKaprodi = (actor: Session, id: string, catatan: string, decision: "disetujui" | "ditolak" = "disetujui") => transisi("approveKaprodi", actor, id, catatan, { decision });
+export const menyetujuiOlehFakultas = (actor: Session, id: string, catatan: string, decision: "disetujui" | "ditolak" = "disetujui") => transisi("approveFakultas", actor, id, catatan, { decision });
+export const menyetujuiPengajuanCuti = (actor: Session, id: string) => transisi("approveLeave", actor, id);
 export const membayarUkt25 = (actor: Session, id: string) => transisi("pay25", actor, id);
 export const menandatanganiPersetujuanCuti = (actor: Session, id: string) => transisi("signLeave", actor, id);
 export async function melanjutkanSetelahPembayaran25(id: string) {
@@ -20,7 +21,7 @@ export async function melanjutkanSetelahPembayaran25(id: string) {
  if (!student || !user) throw new Error("Data mahasiswa tidak ditemukan untuk pengiriman formulir.");
  const attemptNote = `Percobaan ${request.attempt}.`;
  db.transaction(() => {
-  if (!db.select().from(processEvents).where(and(eq(processEvents.requestId, id), eq(processEvents.bpmnTask, "menyerahan formulir secara online"), eq(processEvents.catatan, attemptNote))).get()) catatProcessEvent({ requestId: id, bpmnFile: "Proses_Utama.bpmn", bpmnTask: "menyerahan formulir secara online", aktor: user.nama, dariStatus: request.status, keStatus: request.status, catatan: attemptNote });
+  if (!db.select().from(processEvents).where(and(eq(processEvents.requestId, id), eq(processEvents.bpmnTask, "menyerahkan formulir secara online"), eq(processEvents.catatan, attemptNote))).get()) catatProcessEvent({ requestId: id, bpmnFile: "Proses_Utama.bpmn", bpmnTask: "menyerahkan formulir secara online", aktor: user.nama, dariStatus: request.status, keStatus: request.status, catatan: attemptNote });
  });
  return jalankanValidasi(id);
 }

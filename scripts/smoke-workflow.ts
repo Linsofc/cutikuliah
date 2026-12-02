@@ -7,9 +7,9 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, sqlite } from "@/app/db/client";
-import { approvals, courseCatalog, documents, invoices, krsSelections, leaveChecks, leaveRequests, notifications, processEvents, siakadRecords, sksRequests, students, users } from "@/app/db/schema";
+import { approvals, documents, invoices, leaveChecks, leaveRequests, notifications, processEvents, siakadRecords, sksRequests, students, users } from "@/app/db/schema";
 import type { Role, Session } from "@/app/lib/auth/session";
-import { prosesMasaCutiBerakhir, transisi } from "@/app/lib/workflow/engine";
+import { transisi } from "@/app/lib/workflow/engine";
 import { arsipkanDokumen, buatPdfRequest } from "@/app/lib/services/pdf";
 import { canViewDocument, canViewRequest, isActualStudentDownload } from "@/app/lib/services/document-access";
 import { kirimNotifikasi } from "@/app/lib/services/notifier";
@@ -19,7 +19,7 @@ import { mencatatPengecekanNotifikasiSks } from "@/app/lib/workflow/sks";
 import { melanjutkanSetelahBerkasLengkap } from "@/app/lib/workflow/pengaktifan";
 import { melanjutkanSetelahPembayaran25 } from "@/app/lib/workflow/pengajuan";
 import { pulihkanJobSistemCuti } from "@/app/lib/workflow/automation";
-import { mencatatPenerimaanSuratPengaktifan, memulaiMasaCutiDariUnduhan } from "@/app/lib/workflow/masa-cuti";
+import { mencatatPenerimaanSuratPengaktifan, memulaiMasaCutiDariUnduhan, prosesMasaCutiBerakhir } from "@/app/lib/workflow/masa-cuti";
 import { assertEventsExistInBpmn } from "@/scripts/verify-bpmn-events";
 import { GET as tickGet } from "@/app/api/tick/route";
 
@@ -60,17 +60,6 @@ function assertRejectedWithoutWrites(action: Parameters<typeof transisi>[0], act
  assert.equal(db.select().from(notifications).all().length, before.notifications);
  assert.equal(db.select().from(approvals).all().length, before.approvals);
  assert.equal(db.select().from(invoices).all().length, before.invoices);
-}
-function findCourses(goal: number) {
- const available = db.select().from(courseCatalog).all().filter((course) => course.programStudi === "Informatika" && course.aktif);
- const visit = (index: number, remaining: number): string[] | null => {
-  if (remaining === 0) return [];
-  if (remaining < 0 || index >= available.length) return null;
-  const withCourse = visit(index + 1, remaining - available[index]!.sks);
-  if (withCourse) return [available[index]!.id, ...withCourse];
-  return visit(index + 1, remaining);
- };
- return visit(0, goal);
 }
 async function payAndValidate(actor: Session, requestId: string) {
  transisi("pay25", actor, requestId);
@@ -131,8 +120,8 @@ async function main() {
  assert.throws(() => transisi("approveKaprodi", makeSession(kaprodiOther.id, kaprodiOther.nama, "kaprodi"), requestId), /di luar cakupan/);
  assert.throws(() => transisi("approveFakultas", makeSession(fakultasOther.id, fakultasOther.nama, "fakultas"), requestId), /di luar cakupan/);
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), requestId);
- assertStatus(requestId, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
- assert.throws(() => transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), requestId), /Cabang persetujuan ini sudah diproses/);
+  assertStatus(requestId, "MENUNGGU_PERSETUJUAN_FAKULTAS");
+  assert.throws(() => transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), requestId), /Transisi tidak diizinkan/);
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), requestId);
  assertStatus(requestId, "MENUNGGU_PEMBAYARAN_UKT_25");
  assert.equal(db.select().from(invoices).all().find((row) => row.requestId === requestId && row.jenis === "ukt_25_persen")?.attemptNo, 1);
@@ -143,7 +132,7 @@ async function main() {
  const retriedLetter = db.select().from(documents).all().find((doc) => doc.requestId === requestId && doc.jenis === "surat_pengajuan");
  assert.ok(retriedLetter);
  generatedFiles.push(path.join(process.cwd(), "storage", retriedLetter.path));
- assertStatus(requestId, "MENUNGGU_TTD_PIMPINAN");
+ assertStatus(requestId, "MENUNGGU_PERSETUJUAN_PIMPINAN");
  assertRejectedWithoutWrites("signReturn", makeSession(pimpinan.id, pimpinan.nama, "pimpinan_bak"), requestId);
  const beforeInvalidRetry = db.select().from(processEvents).all().filter((row) => row.requestId === requestId).length;
  await assert.rejects(pulihkanJobSistemCuti(adminActor, requestId), /Tidak ada job Sistem Cuti/);
@@ -152,12 +141,17 @@ async function main() {
  const firstSubmissionEvents = db.select().from(processEvents).all().filter((row) => row.requestId === requestId);
  const timeOf = (task: string) => firstSubmissionEvents.find((row) => row.bpmnTask === task)?.waktu ?? "";
  assert.ok(timeOf("Membayar ukt 25%") < timeOf("Surat Pengajuan diterbitkan"));
- assert.ok(timeOf("Surat Pengajuan diterbitkan") < timeOf("menyerahan formulir secara online"));
- assert.ok(timeOf("menyerahan formulir secara online") < timeOf("Validasi formulir otomatis"));
+  assert.ok(timeOf("Surat Pengajuan diterbitkan") < timeOf("menyerahkan formulir secara online"));
+  assert.ok(timeOf("menyerahkan formulir secara online") < timeOf("Validasi formulir otomatis"));
  assert.ok(timeOf("Mengubah status secara otomatis di siakad") < timeOf("Mengrirm notifikasi ke pimpinan"));
  assert.ok(db.select().from(documents).where(eq(documents.requestId, requestId)).all().some((doc) => doc.jenis === "surat_pengajuan"));
  assert.equal(db.select().from(leaveChecks).all().filter((row) => row.requestId === requestId && row.jenis !== "bebas_tanggungan" && row.lolos).length, 3);
+ transisi("approveLeave", makeSession(pimpinan.id, pimpinan.nama, "pimpinan_bak"), requestId);
+ assertStatus(requestId, "MENUNGGU_TTD_PIMPINAN");
  transisi("signLeave", makeSession(pimpinan.id, pimpinan.nama, "pimpinan_bak"), requestId);
+  const leaveApprovalEvents = db.select().from(processEvents).all().filter((row) => row.requestId === requestId);
+  const leaveApprovalTime = (task: string) => leaveApprovalEvents.find((row) => row.bpmnTask === task)?.waktu ?? "";
+  assert.ok(leaveApprovalTime("Menyetujui pengajuan cuti") < leaveApprovalTime("Menanda tangani digital"));
  assertStatus(requestId, "MASA_CUTI");
  assert.equal(db.select().from(processEvents).all().filter((row) => row.requestId === requestId && row.bpmnTask === "Mengubah status secara otomatis di siakad").length, 1);
  assert.ok(db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get()?.ttdCutiWaktu);
@@ -218,30 +212,26 @@ async function main() {
  const activationPdf = await buatPdfRequest(requestId, "surat_pengaktifan");
  assert.equal(new TextDecoder().decode(activationPdf.bytes.slice(0, 5)), "%PDF-");
  generatedFiles.push((await pulihkanJobSistemCuti(adminActor, requestId) as { path: string }).path);
+  const activationDeliveryEvents = db.select().from(processEvents).all().filter((row) => row.requestId === requestId);
+  const activationDeliveryTime = (task: string) => activationDeliveryEvents.find((row) => row.bpmnTask === task)?.waktu ?? "";
+  assert.ok(activationDeliveryTime("Mengirim Surat Pengaktifan Digital (PDF)") < activationDeliveryTime("Mengirim Notifikasi"));
  assert.throws(() => mencatatPenerimaanSuratPengaktifan(otherStudent.actor, requestId), /tidak terkait/);
  mencatatPenerimaanSuratPengaktifan(actor, requestId);
  mencatatPenerimaanSuratPengaktifan(actor, requestId);
  assert.equal(db.select().from(processEvents).all().filter((row) => row.requestId === requestId && row.bpmnTask === "Menerima Surat Pengaktifan Kembali").length, 1);
- for (const jenis of ["ktm_sks", "berkas_sks"]) { const name = `${randomUUID()}.pdf`; fsSync.writeFileSync(path.join(process.cwd(), "storage", name), "%PDF-1.4\n% smoke fixture\n"); generatedFiles.push(path.join(process.cwd(), "storage", name)); db.insert(documents).values({ id: randomUUID(), requestId, jenis, namaFile: `${jenis}.pdf`, path: name, mime: "application/pdf", ukuran: 10, uploadedBy: actor.userId }).run(); }
  transisi("requestSks", actor, requestId);
  assertStatus(requestId, "MENUNGGU_REVIEW_SKS");
  assert.throws(() => transisi("approveSks", makeSession(waliOther.id, waliOther.nama, "dosen_wali"), requestId, "", { nominalSks: 12 }), /di luar cakupan/);
  const calculated = db.select().from(sksRequests).all().find((row) => row.requestId === requestId)!.nominalSksHitung;
  transisi("approveSks", makeSession(wali.id, wali.nama, "dosen_wali"), requestId, "", { nominalSks: calculated });
- assertStatus(requestId, "MENUNGGU_KRS");
- const courseIds = findCourses(calculated);
- assert.ok(courseIds, `Katalog demo harus dapat membentuk total ${calculated} SKS.`);
+ assertStatus(requestId, "MENUNGGU_NOTIFIKASI_SKS");
  assert.equal(db.select().from(processEvents).all().filter((row) => row.requestId === requestId && row.bpmnTask === "Mengecek Notifikasi SKS").length, 0);
  mencatatPengecekanNotifikasiSks(actor, requestId);
  mencatatPengecekanNotifikasiSks(actor, requestId);
  assert.equal(db.select().from(processEvents).all().filter((row) => row.requestId === requestId && row.bpmnTask === "Mengecek Notifikasi SKS").length, 1);
- transisi("submitKrs", actor, requestId, "Smoke test KRS", { courseIds: courseIds! });
  assertStatus(requestId, "SELESAI");
  assert.ok(db.select().from(processEvents).all().some((row) => row.requestId === requestId && row.bpmnTask === "Persetujuan SKS selesai"));
- assert.ok(db.select().from(processEvents).all().some((row) => row.requestId === requestId && row.bpmnTask === "Selesai"));
  assert.equal(db.select().from(processEvents).all().filter((row) => row.requestId === requestId && row.bpmnTask === "Mengecek Notifikasi SKS").length, 1);
- assert.equal(db.select().from(siakadRecords).all().find((row) => row.studentId === studentId)?.krsTerisi, true);
- assert.ok(db.select().from(krsSelections).all().some((row) => row.requestId === requestId));
  const sksEvents = db.select().from(processEvents).all().filter((row) => row.requestId === requestId);
  const sksTime = (task: string) => sksEvents.find((row) => row.bpmnTask === task)?.waktu ?? "";
  assert.ok(sksTime("Menerima Surat Pengaktifan Kembali") < sksTime("Mengurus Persetujuan SKS"));
@@ -251,11 +241,11 @@ async function main() {
  assert.ok(sksTime("Menghitung nominal sks otomatis") < sksTime("Mengirim notifikasi persetujuan prodi"));
  assert.ok(sksTime("Mengirim notifikasi persetujuan prodi") < sksTime("Mereview nominal sks"));
  assert.ok(sksTime("Mereview nominal sks") < sksTime("Memberi persetujuan SKS"));
- assert.ok(sksTime("Memberi persetujuan SKS") < sksTime("Menetapkan dan Update SKS"));
- assert.ok(sksTime("Menetapkan dan Update SKS") < sksTime("Mengirim Notifikasi SKS"));
+  assert.ok(sksTime("Memberi persetujuan SKS") < sksTime("Menetapkan SKS"));
+  assert.ok(sksTime("Menetapkan SKS") < sksTime("Mengupdate SKS"));
+  assert.ok(sksTime("Mengupdate SKS") < sksTime("Mengirim Notifikasi SKS"));
  assert.ok(sksTime("Mengirim Notifikasi SKS") < sksTime("Mengecek Notifikasi SKS"));
- assert.ok(sksTime("Mengecek Notifikasi SKS") < sksTime("Mengisi KRS secara online"));
- assert.ok(sksTime("Mengisi KRS secara online") < sksTime("Selesai"));
+ assert.ok(sksTime("Mengecek Notifikasi SKS") < sksTime("Persetujuan SKS selesai"));
 
  const liability = createIdentity(4, false);
  const liabilityRequest = createRequest(liability.studentId, 4);
@@ -273,6 +263,24 @@ async function main() {
  assertStatus(liabilityRequest, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
  assert.equal(db.select().from(leaveRequests).where(eq(leaveRequests.id, liabilityRequest)).get()?.attempt, 3);
 
+  const rejected = createIdentity(4, true);
+  const rejectedRequest = createRequest(rejected.studentId, 4);
+  transisi("submit", rejected.actor, rejectedRequest);
+  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), rejectedRequest, "Perbaiki dokumen pendukung.", { decision: "ditolak" });
+  assertStatus(rejectedRequest, "PERLU_REVISI_PERSETUJUAN");
+  assert.throws(() => transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), rejectedRequest), /Transisi tidak diizinkan/);
+  const rejectedApproval = db.select().from(approvals).all().find((row) => row.requestId === rejectedRequest)!;
+  assert.equal(rejectedApproval.keputusan, "ditolak");
+  assert.equal(rejectedApproval.attemptNo, 1);
+  transisi("submit", rejected.actor, rejectedRequest);
+  assert.equal(db.select().from(leaveRequests).where(eq(leaveRequests.id, rejectedRequest)).get()?.attempt, 2);
+  assertStatus(rejectedRequest, "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS");
+  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), rejectedRequest);
+  assertStatus(rejectedRequest, "MENUNGGU_PERSETUJUAN_KAPRODI");
+  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), rejectedRequest);
+  assertStatus(rejectedRequest, "MENUNGGU_PEMBAYARAN_UKT_25");
+  assert.ok(db.select().from(processEvents).all().some((row) => row.requestId === rejectedRequest && row.bpmnTask === "Mengirim Notifikasi revisi"));
+
  const invalid = createIdentity(4, true);
  const invalidRequest = createRequest(invalid.studentId, 4, "Keluarga.");
  transisi("submit", invalid.actor, invalidRequest);
@@ -286,7 +294,7 @@ async function main() {
  transisi("approveKaprodi", makeSession(kaprodi.id, kaprodi.nama, "kaprodi"), invalidRequest);
  transisi("approveFakultas", makeSession(fakultas.id, fakultas.nama, "fakultas"), invalidRequest);
  await payAndValidate(invalid.actor, invalidRequest);
- assertStatus(invalidRequest, "MENUNGGU_TTD_PIMPINAN");
+  assertStatus(invalidRequest, "MENUNGGU_PERSETUJUAN_PIMPINAN");
  assert.equal(db.select().from(leaveChecks).all().filter((row) => row.requestId === invalidRequest && row.jenis === "semester_saat_ini").length, 2);
  const invalidChecks = db.select().from(leaveChecks).all().filter((row) => row.requestId === invalidRequest && row.percobaanKe === 1 && row.jenis !== "bebas_tanggungan");
  assert.equal(invalidChecks.length, 3);
@@ -309,7 +317,7 @@ async function main() {
  generatedFiles.push(path.join(process.cwd(), "storage", retryDraft.path));
  assert.equal(db.select().from(invoices).all().filter((row) => row.requestId === missingRequest && row.jenis === "ukt_aktif_kembali").length, 1);
 
- const accessStatuses = ["DRAFT", "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", "MENUNGGU_TTD_PIMPINAN", "MASA_CUTI", "CUTI_BERAKHIR", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"];
+ const accessStatuses = ["DRAFT", "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", "MENUNGGU_PERSETUJUAN_KAPRODI", "MENUNGGU_PERSETUJUAN_FAKULTAS", "MENUNGGU_TTD_PIMPINAN", "MASA_CUTI", "CUTI_BERAKHIR", "MENUNGGU_REVIEW_SKS", "MENUNGGU_NOTIFIKASI_SKS", "SELESAI"];
  const accessKinds = ["surat_orang_tua", "ktm", "berkas_tambahan", "ktm_sks", "berkas_sks", "surat_pengajuan", "arsip_digital", "surat_pengaktifan"];
  const accessRoles = ["mahasiswa", "kaprodi", "fakultas", "pimpinan_bak", "dosen_wali", "admin"] as const;
  for (const role of accessRoles) for (const status of accessStatuses) for (const scopeVariant of ["own", "same", "other"] as const) for (const documentKind of accessKinds) {
@@ -358,7 +366,6 @@ async function run() {
  sqlite.transaction(() => {
   for (const item of db.select().from(notifications).all()) if (!notificationsBefore.has(item.id)) db.delete(notifications).where(eq(notifications.id, item.id)).run();
   for (const id of testRequests) {
-   db.delete(krsSelections).where(eq(krsSelections.requestId, id)).run();
    db.delete(approvals).where(eq(approvals.requestId, id)).run();
    db.delete(invoices).where(eq(invoices.requestId, id)).run();
    db.delete(documents).where(eq(documents.requestId, id)).run();

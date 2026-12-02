@@ -44,12 +44,16 @@ export async function arsipkanDokumen(requestId: string, kind: DigitalDocumentKi
  if (kind === "arsip_digital" && !request.ttdCutiHash) throw new Error("Arsip cuti hanya dapat dibuat setelah tanda tangan Pimpinan BAK.");
  if (kind === "surat_pengaktifan" && !request.ttdAktifHash) throw new Error("Surat pengaktifan hanya dapat dibuat setelah ditandatangani.");
  if (kind === "draft_surat_pengaktifan" && request.ttdAktifHash) throw new Error("Draft hanya boleh dibuat sebelum tanda tangan pengaktifan.");
- const task = kind === "surat_pengajuan" ? "Surat Pengajuan diterbitkan" : kind === "arsip_digital" ? "Mengarsip formulir menjadi arsip digital" : kind === "draft_surat_pengaktifan" ? "Menerbitkan Draft Surat Pengaktifan Digital" : "Mengirim Surat Pengaktifan Digital (PDF) & Notifikasi";
+ const task = kind === "surat_pengajuan" ? "Surat Pengajuan diterbitkan" : kind === "arsip_digital" ? "Mengarsip formulir menjadi arsip digital" : kind === "draft_surat_pengaktifan" ? "Menerbitkan Draft Surat Pengaktifan Digital" : "Mengirim Surat Pengaktifan Digital (PDF)";
  const bpmnFile = kind === "surat_pengajuan" ? "Proses_Pengisian_Formulir.bpmn" : "Proses_Utama.bpmn";
  const completionNote = `${kind === "surat_pengajuan" ? `Percobaan ${request.attempt}. ` : ""}PDF tersedia. Kode verifikasi ${kind === "surat_pengaktifan" ? request.ttdAktifHash : kind === "draft_surat_pengaktifan" ? request.id : request.ttdCutiHash ?? request.id}.`;
  const ensureCompletionEvent = () => {
   if (kind !== "draft_surat_pengaktifan" && !db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId), eq(processEvents.bpmnTask, task), eq(processEvents.catatan, completionNote))).get()) catatProcessEvent({ requestId, bpmnFile, bpmnTask: task, aktor: "Sistem Cuti", dariStatus: request.status, keStatus: request.status, catatan: completionNote });
-  if (kind === "surat_pengaktifan") kirimNotifikasi(student.userId, "Surat pengaktifan tersedia", "Surat pengaktifan kembali telah ditandatangani dan dapat diunduh.", `/dashboard?requestId=${requestId}#request-${requestId}`);
+  if (kind === "surat_pengaktifan") {
+   const notificationTask = "Mengirim Notifikasi";
+   if (!db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId), eq(processEvents.bpmnTask, notificationTask))).get()) catatProcessEvent({ requestId, bpmnFile, bpmnTask: notificationTask, aktor: "Sistem Cuti", dariStatus: request.status, keStatus: request.status, catatan: "Surat pengaktifan tersedia untuk mahasiswa." });
+   kirimNotifikasi(student.userId, "Surat pengaktifan tersedia", "Surat pengaktifan kembali telah ditandatangani dan dapat diunduh. Tagihan UKT aktif kembali tersedia sebagai langkah awal persetujuan SKS.", `/dashboard?requestId=${requestId}#request-${requestId}`);
+  }
  };
  const documentVersion = kind === "surat_pengajuan" ? request.attempt : 1;
  const existing = db.select().from(documents).where(and(eq(documents.requestId, requestId), eq(documents.jenis, kind), eq(documents.versi, documentVersion))).get();

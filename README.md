@@ -38,7 +38,7 @@ Semua akun memakai kata sandi development `CutiDemo123!`.
 
 ## Alur dan status
 
-Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; SKS dan KRS → `PROSES_SKS`, `MENUNGGU_KRS`, `SELESAI`.
+Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; persetujuan SKS → `PROSES_SKS`, `MENUNGGU_REVIEW_SKS`, `MENUNGGU_NOTIFIKASI_SKS`, `SELESAI` setelah mahasiswa membaca notifikasi SKS.
 
 Setiap aksi workflow memeriksa peran, status, dan cakupan pelaku, menyimpan event audit, dan mengubah status di SQLite. Timer diproses melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada kartu pengajuan tertentu milik Admin Sistem. Render halaman tidak mengubah database. `prosesMasaCutiBerakhir` idempoten dan hanya memproses tanggal yang telah lewat.
 
@@ -56,7 +56,7 @@ Dashboard petugas merangkum antrean sesuai tugas masing-masing: Pimpinan BAK mel
 | `MENUNGGU_TTD_PIMPINAN` | Menyimpan biodata ke database, Mengubah status secara otomatis di siakad, Mengirim notifikasi ke pimpinan |
 | `MASA_CUTI`, `CUTI_BERAKHIR` | Menyetujui dan tanda tangan digital, Mengarsip formulir menjadi arsip digital, Menjalani masa cuti, Masa cuti selesai, Mengirim Notifikasi cuti berakhir |
 | `MENUNGGU_PEMERIKSAAN_BERKAS`, `PERLU_LENGKAPI_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN` | Membayar UKT, Memeriksa Berkas dari database, Melengkapi berkas, Mengirim Berkas, status aktif Siakad, Draft dan tanda tangan surat pengaktifan |
-| `PROSES_SKS`, `MENUNGGU_REVIEW_SKS`, `MENUNGGU_KRS`, `SELESAI` | Input berkas dan KTM, hitung/review/persetujuan SKS, update Siakad, Mengecek Notifikasi SKS, Mengisi KRS secara online |
+| `PROSES_SKS`, `MENUNGGU_REVIEW_SKS`, `MENUNGGU_NOTIFIKASI_SKS`, `SELESAI` | Mengambil berkas dan KTM dari database, menghitung SKS otomatis, mengirim notifikasi persetujuan Prodi, review dan persetujuan Dosen Wali, menetapkan dan memperbarui SKS di Siakad, mengirim notifikasi SKS, mahasiswa mengecek notifikasi SKS |
 
 ### Matriks akses dokumen
 

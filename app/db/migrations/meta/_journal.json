@@ -43,6 +43,13 @@
       "when": 1796134587048,
       "tag": "0005_invoice_attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796216925000,
+      "tag": "0006_sequential_approval_statuses",
+      "breakpoints": true
     }
   ]
 }
