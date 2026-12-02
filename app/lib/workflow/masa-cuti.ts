@@ -5,6 +5,19 @@ import type { Session } from "@/app/lib/auth/session";
 import { catatProcessEvent } from "@/app/lib/services/process-events";
 export { prosesMasaCutiBerakhir } from "@/app/lib/workflow/engine";
 
+export function mencatatPenerimaanSuratPengaktifan(actor: Session, requestId: string) {
+ if (actor.role !== "mahasiswa") throw new Error("Hanya mahasiswa yang dapat menerima surat pengaktifan.");
+ return db.transaction(() => {
+  const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get();
+  const student = request && db.select().from(students).where(eq(students.id, request.studentId)).get();
+  if (!request || student?.userId !== actor.userId || !["PROSES_SKS", "MENUNGGU_REVIEW_SKS", "MENUNGGU_KRS", "SELESAI"].includes(request.status)) throw new Error("Surat pengaktifan tidak terkait dengan pengajuan Anda.");
+  if (!db.select().from(documents).where(and(eq(documents.requestId, requestId), eq(documents.jenis, "surat_pengaktifan"))).get()) throw new Error("Surat pengaktifan belum tersedia.");
+  const task = "Menerima Surat Pengaktifan Kembali";
+  if (!db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId), eq(processEvents.bpmnTask, task))).get()) return catatProcessEvent({ requestId, bpmnFile: "Proses_Utama.bpmn", bpmnTask: task, aktor: actor.nama, dariStatus: request.status, keStatus: request.status });
+  return null;
+ });
+}
+
 export function memulaiMasaCutiDariUnduhan(actor: Session, requestId: string) {
  if (actor.role !== "mahasiswa") throw new Error("Hanya mahasiswa yang dapat mengunduh arsip cuti.");
  return db.transaction(() => {

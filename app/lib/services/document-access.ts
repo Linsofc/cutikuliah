@@ -13,6 +13,10 @@ export type AccessContext = {
  dosenWaliId?: string | null;
 };
 
+export function isActualStudentDownload(download: boolean, role: Role, userId: string, ownerId: string) {
+ return download && role === "mahasiswa" && userId === ownerId;
+}
+
 const phases: Record<string, number> = {
  DRAFT: 0, MENUNGGU_CEK_TANGGUNGAN: 0, PERLU_REVISI_TANGGUNGAN: 0,
  MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS: 0, MENUNGGU_PEMBAYARAN_UKT_25: 0,

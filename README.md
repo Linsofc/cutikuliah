@@ -23,7 +23,7 @@ Semua akun memakai kata sandi development `CutiDemo123!`.
 
 | Peran | Email |
 |---|---|
-| Admin | `admin@demo.id` |
+| Admin Sistem | `admin@demo.id` |
 | Mahasiswa bebas tanggungan | `mahasiswa@demo.id` |
 | Mahasiswa punya tanggungan | `tanggungan@demo.id` |
 | Mahasiswa semester pertama | `semester@demo.id` |
@@ -40,9 +40,11 @@ Semua akun memakai kata sandi development `CutiDemo123!`.
 
 Pengisian formulir dan pemeriksaan tanggungan → `DRAFT`, `MENUNGGU_CEK_TANGGUNGAN`, `PERLU_REVISI_TANGGUNGAN`; persetujuan paralel → `MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS`; pembayaran UKT 25% → `MENUNGGU_PEMBAYARAN_UKT_25`; validasi tiga syarat → `MENUNGGU_VALIDASI_FORMULIR` atau `PERLU_PERBAIKAN_FORMULIR`; tanda tangan cuti → `MENUNGGU_TTD_PIMPINAN`, `MASA_CUTI`; pengaktifan → `CUTI_BERAKHIR`, `MENUNGGU_PEMERIKSAAN_BERKAS`, `MENUNGGU_TTD_SURAT_PENGAKTIFAN`; SKS dan KRS → `PROSES_SKS`, `MENUNGGU_KRS`, `SELESAI`.
 
-Setiap aksi workflow memeriksa peran, status, dan cakupan pelaku, menyimpan event audit, dan mengubah status di SQLite. Timer diproses ketika halaman dashboard dibuka, melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada kartu pengajuan tertentu milik admin. `prosesMasaCutiBerakhir` idempoten dan hanya memproses tanggal yang telah lewat.
+Setiap aksi workflow memeriksa peran, status, dan cakupan pelaku, menyimpan event audit, dan mengubah status di SQLite. Timer diproses melalui `GET /api/tick` dengan header `Authorization: Bearer <TICK_SECRET>`, atau melalui tombol simulasi pada kartu pengajuan tertentu milik Admin Sistem. Render halaman tidak mengubah database. `prosesMasaCutiBerakhir` idempoten dan hanya memproses tanggal yang telah lewat.
 
 Pemisahan kewenangan berasal dari satu policy di `app/lib/auth/workflow-policy.ts`: Kaprodi dan Fakultas hanya menyetujui cabang masing-masing; Pimpinan BAK hanya menandatangani pengajuan cuti dan surat pengaktifan; Dosen Wali hanya menyetujui SKS mahasiswa bimbingannya; Admin Sistem hanya memantau dan menjalankan utilitas teknis (timer/pemulihan otomatisasi), tanpa aksi persetujuan bisnis atau perubahan flag bebas tanggungan. Keputusan Kaprodi/Fakultas hanya `disetujui`, karena BPMN tidak memodelkan jalur penolakan.
+
+Dashboard petugas merangkum antrean sesuai tugas masing-masing: Pimpinan BAK melihat dua jenis tanda tangan, Kaprodi/Fakultas melihat cabang yang belum diproses pada cakupan mereka, Dosen Wali melihat review mahasiswa bimbingan, dan Admin Sistem melihat pemantauan serta pemulihan job yang benar-benar tertunda. Detail `userId`, email, dan role session hanya ditampilkan pada diagnostik di mode development/test. Pemeriksaan `db:smoke` juga merender ringkasan role dan mencocokkan setiap event proses dengan nama elemen dari XML BPMN.
 
 ### Peta status ↔ task BPMN
 

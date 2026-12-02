@@ -58,15 +58,21 @@ export async function arsipkanDokumen(requestId: string, kind: DigitalDocumentKi
  await fs.mkdir(directory, { recursive: true });
  const name = `${randomUUID()}.pdf`;
  const filePath = path.join(directory, name);
- await fs.writeFile(filePath, bytes);
  const id = randomUUID();
  const prefix = kind === "surat_pengajuan" ? "surat-pengajuan" : kind === "arsip_digital" ? "arsip-cuti" : kind === "draft_surat_pengaktifan" ? "draft-surat-pengaktifan" : "surat-pengaktifan";
  const displayName = `${prefix}-${student.nim}.pdf`;
+ let inserted = false;
  try {
+  await fs.writeFile(filePath, bytes, { flag: "wx" });
   db.transaction(() => {
-   db.insert(documents).values({ id, requestId, jenis: kind, versi: documentVersion, namaFile: displayName, path: name, mime: "application/pdf", ukuran: bytes.byteLength, uploadedBy: student.userId }).run();
+   const latest = db.select().from(documents).where(and(eq(documents.requestId, requestId), eq(documents.jenis, kind), eq(documents.versi, documentVersion))).get();
+   if (!latest) {
+    db.insert(documents).values({ id, requestId, jenis: kind, versi: documentVersion, namaFile: displayName, path: name, mime: "application/pdf", ukuran: bytes.byteLength, uploadedBy: student.userId }).run();
+    inserted = true;
+   }
    ensureCompletionEvent();
   });
  } catch (error) { await fs.rm(filePath, { force: true }); throw error; }
- return db.select().from(documents).where(eq(documents.id, id)).get()!;
+ if (!inserted) await fs.rm(filePath, { force: true });
+ return db.select().from(documents).where(and(eq(documents.requestId, requestId), eq(documents.jenis, kind), eq(documents.versi, documentVersion))).get()!;
 }

@@ -1,27 +1,27 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { db, sqlite } from "@/app/db/client";
-import { approvals, courseCatalog, documents, invoices, krsSelections, leaveChecks, leaveRequests, siakadRecords, sksRequests, students, users } from "@/app/db/schema";
+import { approvals, courseCatalog, documents, invoices, krsSelections, leaveChecks, leaveRequests, processEvents, siakadRecords, sksRequests, students, users } from "@/app/db/schema";
 import { cekFormulir, hitungSks, RULES } from "@/app/lib/rules";
 import { kirimNotifikasi } from "@/app/lib/services/notifier";
 import { tetapkanSksSiakad, ubahStatusSiakad } from "@/app/lib/services/siakad";
 import type { Session } from "@/app/lib/auth/session";
-import { canPerformWorkflowAction, type WorkflowAction } from "@/app/lib/auth/workflow-policy";
+import { canAccessWorkflowScope, canPerformWorkflowAction, workflowActionStatuses, type WorkflowAction } from "@/app/lib/auth/workflow-policy";
 import { catatProcessEvent } from "@/app/lib/services/process-events";
 
 type Task = { from: string[]; to: string; task: string; bpmn: string };
 const tasks = {
- submit: { from: ["DRAFT", "PERLU_REVISI_TANGGUNGAN", "PERLU_PERBAIKAN_FORMULIR"], to: "MENUNGGU_CEK_TANGGUNGAN", task: "Mengupload surat orang tua,", bpmn: "Proses_Pengisian_Formulir.bpmn" },
- approveKaprodi: { from: ["MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS"], to: "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", task: "Mengecek dan menyetujui pengajuan cuti", bpmn: "Proses_Pengisian_Formulir.bpmn" },
- approveFakultas: { from: ["MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS"], to: "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", task: "Mengecek dan menyetujui pengajuan cuti", bpmn: "Proses_Pengisian_Formulir.bpmn" },
- pay25: { from: ["MENUNGGU_PEMBAYARAN_UKT_25"], to: "MENUNGGU_VALIDASI_FORMULIR", task: "Membayar ukt 25%", bpmn: "Proses_Pengisian_Formulir.bpmn" },
- signLeave: { from: ["MENUNGGU_TTD_PIMPINAN"], to: "MASA_CUTI", task: "Menyetujui dan tanda tangan digital", bpmn: "Proses_Utama.bpmn" },
- payReturn: { from: ["CUTI_BERAKHIR"], to: "MENUNGGU_PEMERIKSAAN_BERKAS", task: "Membayar UKT", bpmn: "Proses_Utama.bpmn" },
- uploadReturnDocs: { from: ["PERLU_LENGKAPI_BERKAS"], to: "PERLU_LENGKAPI_BERKAS", task: "Melengkapi berkas", bpmn: "Proses_Utama.bpmn" },
- signReturn: { from: ["MENUNGGU_TTD_SURAT_PENGAKTIFAN"], to: "PROSES_SKS", task: "Menandatangani Surat Pengaktifan secara digital", bpmn: "Proses_Utama.bpmn" },
- requestSks: { from: ["PROSES_SKS"], to: "MENUNGGU_REVIEW_SKS", task: "Input berkas dan KTM pada sistem", bpmn: "Proses_Persetujuan_SKS.bpmn" },
- approveSks: { from: ["MENUNGGU_REVIEW_SKS"], to: "MENUNGGU_KRS", task: "Memberi persetujuan SKS", bpmn: "Proses_Persetujuan_SKS.bpmn" },
- submitKrs: { from: ["MENUNGGU_KRS"], to: "SELESAI", task: "Mengisi KRS secara online", bpmn: "Proses_Utama.bpmn" },
+ submit: { from: [...workflowActionStatuses.submit], to: "MENUNGGU_CEK_TANGGUNGAN", task: "Mengupload surat orang tua,", bpmn: "Proses_Pengisian_Formulir.bpmn" },
+ approveKaprodi: { from: [...workflowActionStatuses.approveKaprodi], to: "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", task: "Mengecek dan menyetujui pengajuan cuti", bpmn: "Proses_Pengisian_Formulir.bpmn" },
+ approveFakultas: { from: [...workflowActionStatuses.approveFakultas], to: "MENUNGGU_PERSETUJUAN_KAPRODI_FAKULTAS", task: "Mengecek dan menyetujui pengajuan cuti", bpmn: "Proses_Pengisian_Formulir.bpmn" },
+ pay25: { from: [...workflowActionStatuses.pay25], to: "MENUNGGU_VALIDASI_FORMULIR", task: "Membayar ukt 25%", bpmn: "Proses_Pengisian_Formulir.bpmn" },
+ signLeave: { from: [...workflowActionStatuses.signLeave], to: "MASA_CUTI", task: "Menyetujui dan tanda tangan digital", bpmn: "Proses_Utama.bpmn" },
+ payReturn: { from: [...workflowActionStatuses.payReturn], to: "MENUNGGU_PEMERIKSAAN_BERKAS", task: "Membayar UKT", bpmn: "Proses_Utama.bpmn" },
+ uploadReturnDocs: { from: [...workflowActionStatuses.uploadReturnDocs], to: "PERLU_LENGKAPI_BERKAS", task: "Melengkapi berkas", bpmn: "Proses_Utama.bpmn" },
+ signReturn: { from: [...workflowActionStatuses.signReturn], to: "PROSES_SKS", task: "Menandatangani Surat Pengaktifan secara digital", bpmn: "Proses_Utama.bpmn" },
+ requestSks: { from: [...workflowActionStatuses.requestSks], to: "MENUNGGU_REVIEW_SKS", task: "Input berkas dan KTM pada sistem", bpmn: "Proses_Persetujuan_SKS.bpmn" },
+ approveSks: { from: [...workflowActionStatuses.approveSks], to: "MENUNGGU_KRS", task: "Memberi persetujuan SKS", bpmn: "Proses_Persetujuan_SKS.bpmn" },
+ submitKrs: { from: [...workflowActionStatuses.submitKrs], to: "SELESAI", task: "Mengisi KRS secara online", bpmn: "Proses_Utama.bpmn" },
 } satisfies Record<string, Task>;
 type ActionKey = keyof typeof tasks & WorkflowAction;
 type ActionOptions = { nominalSks?: number; courseIds?: string[] };
@@ -46,33 +46,30 @@ function notifyStudent(studentId: string, title: string, message: string, reques
 function ownerCheck(requestId: string, actor: Session) {
  const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, requestId)).get();
  if (!request) throw new Error("Pengajuan tidak ditemukan.");
- if (actor.role === "mahasiswa") {
-  const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
-  if (!student || student.userId !== actor.userId) throw new Error("Pengajuan bukan milik Anda.");
- }
- if (["kaprodi", "fakultas", "dosen_wali"].includes(actor.role)) {
-  const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
-  const staff = db.select().from(users).where(eq(users.id, actor.userId)).get();
-  const scoped = actor.role === "kaprodi" ? staff?.programStudi === student?.programStudi : actor.role === "fakultas" ? staff?.fakultas === student?.fakultas : student?.dosenWaliId === actor.userId;
-  if (!scoped) throw new Error("Pengajuan ini berada di luar cakupan tugas Anda.");
+ const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
+ const staff = db.select().from(users).where(eq(users.id, actor.userId)).get();
+ if (!canAccessWorkflowScope(actor.role, { actorId: actor.userId, ownerId: student?.userId, actorProgramStudi: staff?.programStudi, ownerProgramStudi: student?.programStudi, actorFakultas: staff?.fakultas, ownerFakultas: student?.fakultas, dosenWaliId: student?.dosenWaliId })) {
+  throw new Error(actor.role === "mahasiswa" ? "Pengajuan bukan milik Anda." : "Pengajuan ini berada di luar cakupan tugas Anda.");
  }
  return request;
 }
 
 export function transisi(key: ActionKey, actor: Session, requestId: string, note = "", options: ActionOptions = {}) {
  const task = tasks[key];
- if (!task || !canPerformWorkflowAction(actor.role, key)) throw new Error("Peran Anda tidak diizinkan melakukan langkah ini.");
+  if (!task || !canPerformWorkflowAction(actor.role, key)) throw new Error("Peran Anda tidak diizinkan melakukan langkah ini.");
  return sqlite.transaction(() => {
- const resultingStatus = sqlite.transaction(() => {
   const request = ownerCheck(requestId, actor);
-  if (!task.from.includes(request.status)) throw new Error("Transisi tidak diizinkan pada status saat ini.");
+   if (!canPerformWorkflowAction(actor.role, key, request.status) || !task.from.includes(request.status)) throw new Error("Transisi tidak diizinkan pada status saat ini.");
   let to = task.to;
   if (key === "submit") {
    const parentLetter = db.select().from(documents).all().some((doc) => doc.requestId === requestId && doc.jenis === "surat_orang_tua");
    if (!parentLetter) throw new Error("Unggah surat orang tua sebelum mengirim formulir.");
    const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
    if (!student) throw new Error("Data mahasiswa tidak ditemukan.");
+   if (!db.select().from(processEvents).where(and(eq(processEvents.requestId, requestId), eq(processEvents.bpmnTask, "Periode Pengajuan Cuti dibuka"))).get()) event(requestId, "Proses_Utama.bpmn", "Periode Pengajuan Cuti dibuka", "Sistem Cuti", request.status, request.status);
    event(requestId, "Proses_Utama.bpmn", "Mengakses link formulir online", actor.nama, request.status, request.status);
+   event(requestId, "Proses_Utama.bpmn", "Pengisian Formulir", actor.nama, request.status, request.status);
+   event(requestId, "Proses_Pengisian_Formulir.bpmn", "Mulai mengisi formulir", actor.nama, request.status, request.status);
    event(requestId, "Proses_Pengisian_Formulir.bpmn", "Membuka modul cuti", actor.nama, request.status, request.status);
    if (request.status === "PERLU_REVISI_TANGGUNGAN") event(requestId, "Proses_Pengisian_Formulir.bpmn", "Merevisi formulir", actor.nama, request.status, request.status);
    event(requestId, "Proses_Pengisian_Formulir.bpmn", "Mengupload surat orang tua,", actor.nama, request.status, request.status);
@@ -124,16 +121,20 @@ export function transisi(key: ActionKey, actor: Session, requestId: string, note
    const docs = db.select().from(documents).where(eq(documents.requestId, requestId)).all();
    const complete = docs.some((doc) => doc.jenis === "ktm") && docs.some((doc) => doc.jenis === "berkas_tambahan");
    to = complete ? "MENUNGGU_PEMERIKSAAN_BERKAS" : "PERLU_LENGKAPI_BERKAS";
+   event(requestId, "Proses_Utama.bpmn", "Memeriksa Berkas dari database", "Sistem Cuti", "MENUNGGU_PEMERIKSAAN_BERKAS", "MENUNGGU_PEMERIKSAAN_BERKAS");
+   event(requestId, "Proses_Utama.bpmn", "apakah Berkas lengkap ?", "Sistem Cuti", "MENUNGGU_PEMERIKSAAN_BERKAS", to, complete ? "Berkas lengkap" : "Berkas belum lengkap");
   }
   if (key === "uploadReturnDocs") {
-   event(requestId, task.bpmn, task.task, actor.nama, request.status, request.status, note || null);
-   event(requestId, "Proses_Utama.bpmn", "Mengirim Berkas", actor.nama, request.status, request.status);
    const hasKtm = db.select().from(documents).all().some((doc) => doc.requestId === requestId && doc.jenis === "ktm");
    const hasExtra = db.select().from(documents).all().some((doc) => doc.requestId === requestId && doc.jenis === "berkas_tambahan");
    if (!hasKtm || !hasExtra) { to = "PERLU_LENGKAPI_BERKAS"; note ||= "KTM dan berkas tambahan masih harus dilengkapi."; }
    else {
     to = "MENUNGGU_PEMERIKSAAN_BERKAS";
    }
+   event(requestId, task.bpmn, task.task, actor.nama, request.status, to, note || null);
+   event(requestId, "Proses_Utama.bpmn", "Mengirim Berkas", actor.nama, request.status, to);
+   event(requestId, "Proses_Utama.bpmn", "Memeriksa Berkas dari database", "Sistem Cuti", request.status, request.status);
+   event(requestId, "Proses_Utama.bpmn", "apakah Berkas lengkap ?", "Sistem Cuti", request.status, to, hasKtm && hasExtra ? "Berkas lengkap" : "Berkas belum lengkap");
   }
   if (key === "requestSks") {
    const docs = db.select().from(documents).where(eq(documents.requestId, requestId)).all();
@@ -144,6 +145,7 @@ export function transisi(key: ActionKey, actor: Session, requestId: string, note
    const student = db.select().from(students).where(eq(students.id, request.studentId)).get();
    if (!student) throw new Error("Data mahasiswa tidak ditemukan.");
    const calculated = hitungSks(student.ipk);
+   event(requestId, "Proses_Utama.bpmn", "Mengurus Persetujuan SKS", actor.nama, request.status, to);
    event(requestId, "Proses_Persetujuan_SKS.bpmn", "Membutuhkan Persetujuan SKS", actor.nama, request.status, to);
    event(requestId, "Proses_Persetujuan_SKS.bpmn", "Input berkas dan KTM pada sistem", actor.nama, request.status, to);
    db.insert(sksRequests).values({ id: randomUUID(), requestId, nominalSksHitung: calculated, nominalSksFinal: calculated, status: "menunggu_review" }).run();
@@ -184,10 +186,8 @@ export function transisi(key: ActionKey, actor: Session, requestId: string, note
    to = "PROSES_SKS";
   }
   if (key === "payReturn" || key === "uploadReturnDocs") {
-   const statusAfterPayment = key === "payReturn" ? "MENUNGGU_PEMERIKSAAN_BERKAS" : request.status;
-   event(requestId, "Proses_Utama.bpmn", "Memeriksa Berkas dari database", "Sistem Cuti", statusAfterPayment, to, note || null);
    if (to === "PERLU_LENGKAPI_BERKAS") {
-    event(requestId, "Proses_Utama.bpmn", "Mengirim notifikasi berkas kurang", "Sistem Cuti", statusAfterPayment, to);
+    event(requestId, "Proses_Utama.bpmn", "Mengirim notifikasi berkas kurang", "Sistem Cuti", request.status, to);
     notifyStudent(request.studentId, "Berkas pengaktifan belum lengkap", "Lengkapi KTM dan berkas tambahan untuk melanjutkan pengaktifan.", requestId);
    }
   }
@@ -196,11 +196,8 @@ export function transisi(key: ActionKey, actor: Session, requestId: string, note
   const signature = key === "signLeave" ? { nomorSurat: request.nomorSurat ?? `CUTI/${new Date().getFullYear()}/${request.id.slice(0, 8).toUpperCase()}`, tandaTanganNama: actor.nama, tandaTanganHash: signatureHash, ttdCutiNama: actor.nama, ttdCutiHash: signatureHash, ttdCutiWaktu: time } : key === "signReturn" ? { tandaTanganNama: actor.nama, tandaTanganHash: signatureHash, ttdAktifNama: actor.nama, ttdAktifHash: signatureHash, ttdAktifWaktu: time } : {};
   db.update(leaveRequests).set({ status: to, currentStep: task.task, updatedAt: time, ...signature }).where(eq(leaveRequests.id, requestId)).run();
   if (key !== "submit" && key !== "pay25" && key !== "payReturn" && key !== "uploadReturnDocs" && key !== "requestSks" && key !== "approveSks") event(requestId, task.bpmn, task.task, actor.nama, request.status, to, note || null);
-  if (key === "submitKrs") event(requestId, "Proses_Utama.bpmn", "Selesai", "Sistem Cuti", to, to);
-  if (key === "submitKrs") notifyStudent(request.studentId, "KRS berhasil dikirim", "Pengisian KRS selesai. Siklus pengajuan cuti telah berakhir.", requestId);
- return to;
- })();
- return resultingStatus;
+  if (key === "submitKrs") event(requestId, "Proses_Utama.bpmn", "Selesai", actor.nama, to, to);
+  return to;
  })();
 }
 
@@ -231,6 +228,7 @@ export function jalankanValidasi(requestId: string) {
   event(requestId, "Proses_Utama.bpmn", "Validasi formulir otomatis", "Sistem Cuti", request.status, request.status);
   event(requestId, "Proses_Pengecekan_Formulir.bpmn", "Menerima Formulir", "Sistem Cuti", request.status, request.status);
   event(requestId, "Proses_Pengecekan_Formulir.bpmn", "Mengecek Formulir", "Sistem Cuti", request.status, request.status);
+  event(requestId, "Proses_Pengecekan_Formulir.bpmn", "Melakukan pengecekan", "Sistem Cuti", request.status, request.status);
   const checks = cekFormulir({ semester: student.semesterSaatIni, lamaCuti: request.lamaCuti, alasan: request.alasan, kategori: request.kategoriAlasan });
   const attempt = request.attempt;
   for (const check of checks) {
@@ -240,6 +238,8 @@ export function jalankanValidasi(requestId: string) {
   event(requestId, "Proses_Pengecekan_Formulir.bpmn", "Pengecekan Selesai", "Sistem Cuti", request.status, request.status, `Percobaan ${attempt}.`);
   const valid = checks.every((check) => check.lolos);
   const to = valid ? "MENUNGGU_TTD_PIMPINAN" : "PERLU_PERBAIKAN_FORMULIR";
+  event(requestId, "Proses_Pengecekan_Formulir.bpmn", "selesai", "Sistem Cuti", request.status, to);
+  event(requestId, "Proses_Utama.bpmn", "Apakah Valid?", "Sistem Cuti", request.status, to, valid ? "Valid" : "Tidak valid");
   event(requestId, "Proses_Utama.bpmn", valid ? "Menyimpan biodata ke database" : "Mengirim notifikasi perbaikan", "Sistem Cuti", request.status, to, checks.filter((check) => !check.lolos).map((check) => check.pesan).join(" ") || null);
   if (valid) {
    const biodata = { nim: student.nim, nama: db.select().from(users).where(eq(users.id, student.userId)).get()?.nama ?? "", programStudi: student.programStudi, fakultas: student.fakultas, semester: student.semesterSaatIni, nomorHp: student.nomorHp, ukt: student.ukt, ipk: student.ipk };

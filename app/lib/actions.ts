@@ -17,6 +17,7 @@ import { mengajukanPersetujuanSks, mengisiKrs, menyetujuiNominalSks, mencatatPen
 import { arsipkanDokumen } from "@/app/lib/services/pdf";
 import { RULES } from "@/app/lib/rules";
 import type { Session } from "@/app/lib/auth/session";
+import { pulihkanJobSistemCuti } from "@/app/lib/workflow/automation";
 
 const MAX_FILE_SIZE = RULES.ukuranMaksimalBerkas;
 const fileTypes: Record<string, { mime: string; kind: string }> = {
@@ -103,11 +104,11 @@ export async function lengkapiBerkasAction(form: FormData) {
  const actor = await requireUser(["mahasiswa"]);
  const id = z.string().uuid().parse(form.get("requestId"));
  const { request } = getOwnedRequest(id, actor);
- if (!["CUTI_BERAKHIR", "PERLU_LENGKAPI_BERKAS"].includes(request.status)) throw new Error("Berkas hanya dapat diunggah saat proses pengaktifan kembali.");
+ if (request.status !== "PERLU_LENGKAPI_BERKAS") throw new Error("Berkas hanya dapat diunggah setelah pembayaran UKT dan notifikasi berkas kurang.");
  await validateUploads([form.get("ktm"), form.get("berkasTambahan")], false);
  await saveUpload(form.get("ktm"), id, "ktm", actor);
  await saveUpload(form.get("berkasTambahan"), id, "berkas_tambahan", actor);
- if (request.status === "PERLU_LENGKAPI_BERKAS") mengirimBerkasPengaktifan(actor, id);
+ mengirimBerkasPengaktifan(actor, id);
  const refreshed = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
  if (refreshed?.status === "MENUNGGU_PEMERIKSAAN_BERKAS") await melanjutkanSetelahBerkasLengkap(id);
  refresh();
@@ -191,16 +192,9 @@ export async function simulasikanTimerAction(form: FormData) {
 }
 
 export async function pulihkanOtomatisasiAction(form: FormData) {
- await requireUser(["admin"]);
+ const actor = await requireUser(["admin"]);
  const id = z.string().uuid().parse(form.get("requestId"));
- const request = db.select().from(leaveRequests).where(eq(leaveRequests.id, id)).get();
- if (!request) throw new Error("Pengajuan tidak ditemukan.");
- if (request.status === "MENUNGGU_VALIDASI_FORMULIR") await melanjutkanSetelahPembayaran25(id);
- else if (request.status === "MENUNGGU_TTD_PIMPINAN") await arsipkanDokumen(id, "surat_pengajuan");
- else if (request.status === "MASA_CUTI") await arsipkanDokumen(id, "arsip_digital");
- else if (request.status === "PROSES_SKS") await arsipkanDokumen(id, "surat_pengaktifan");
- else if (request.status === "MENUNGGU_PEMERIKSAAN_BERKAS") await melanjutkanSetelahBerkasLengkap(id);
- else throw new Error("Tidak ada otomatisasi tertunda untuk status pengajuan ini.");
+ await pulihkanJobSistemCuti(actor, id);
  refresh();
 }
 
