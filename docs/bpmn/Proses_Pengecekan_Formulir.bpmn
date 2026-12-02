@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
-<definitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="_2026120104505" targetNamespace="http://www.bizagi.com/definitions/_2026120104505" xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
+<definitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="_2026120207695" targetNamespace="http://www.bizagi.com/definitions/_2026120207695" xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
   <process id="Id_5a4817cb-ec04-4b49-b84c-45ff96803e83" name="Main Process">
     <documentation />
-    <laneSet id="Id_75ec0415-e108-4c3c-ad5a-addcfa9d4187" />
+    <laneSet id="Id_c23986ac-2655-49e4-8262-f4fb1e54d8f8" />
   </process>
   <process id="Id_e76599c3-ca32-4d57-a47e-9e43b2dae3d8" name="Sistem Cuti">
     <documentation />
-    <laneSet id="Id_1c7e0bd9-4af5-469c-b6f6-e1bbd0524082" />
+    <laneSet id="Id_5212d48b-bf9f-48ce-968e-02fcfb0d5e51" />
     <startEvent id="Id_ed867c4e-2e04-428d-b501-3389470a8c1c" name="Menerima Formulir">
       <documentation />
       <extensionElements>
@@ -327,180 +327,182 @@
       </extensionElements>
     </participant>
   </collaboration>
-  <BPMNDiagram id="Diagram_2b8e4914-4a0e-454c-b8d9-e09fab937542" xmlns="http://www.omg.org/spec/BPMN/20100524/DI">
-    <BPMNPlane id="DiagramElement_aa7aaf9a-fc4d-485c-a79b-8b9165b36bd7" bpmnElement="Id_a6161325-37d2-466d-9be6-2c4dbad4175b">
+  <BPMNDiagram id="Diagram_5dd2c965-682a-435e-a423-0e4ea6f4f0bc" xmlns="http://www.omg.org/spec/BPMN/20100524/DI">
+    <BPMNPlane id="DiagramElement_7c483687-54f5-4c7d-a8c5-9ec71b297190" bpmnElement="Id_a6161325-37d2-466d-9be6-2c4dbad4175b">
       <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
-      <BPMNShape id="DiagramElement_cefd6eff-69e5-46b3-bc60-113a57e9f661" bpmnElement="Id_154ebdba-df00-429e-ac55-36df29bfab98" isHorizontal="true">
+      <BPMNShape id="DiagramElement_1efdbb5c-29fb-4c4a-9595-62948659f561" bpmnElement="Id_154ebdba-df00-429e-ac55-36df29bfab98" isHorizontal="true">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="30" y="30" width="700" height="350" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_f3eef6d9-5177-4b2f-bf4d-d6217d5662c3" labelStyle="Style_4ba29b0e-3ca2-441a-bb4b-d5017878280e">
+        <BPMNLabel id="DiagramElement_091ff2ef-33a1-407f-b0a2-7985c0a16f5f" labelStyle="Style_fe75cd6c-e4e3-4b10-ba44-015962b69d14">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="0" height="0" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_b9aae2f5-d30b-43f4-b806-20804450282b" bpmnElement="Id_011ac184-12a0-44f0-a0fa-de046b147e7b" isHorizontal="true">
+      <BPMNShape id="DiagramElement_b0321991-75fb-4ccd-82c3-6069762bec78" bpmnElement="Id_011ac184-12a0-44f0-a0fa-de046b147e7b" isHorizontal="true">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="30" y="30" width="1004" height="302" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_fcc1111d-8029-4e42-a234-5398b34193c5" labelStyle="Style_f16f84da-5848-4116-92b7-a3963aa7db4b">
+        <BPMNLabel id="DiagramElement_24598155-a9e7-4a45-b661-513ec0e39c33" labelStyle="Style_418d3d8c-6ca7-4eb9-b3c5-814329d6dee6">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
-          <Bounds x="30" y="30" width="1004" height="302" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+          <Bounds x="0" y="0" width="0" height="0" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_97bb91ee-9ebe-4672-8e13-bc9b907e5434" bpmnElement="Id_ed867c4e-2e04-428d-b501-3389470a8c1c">
+      <BPMNShape id="DiagramElement_d29c5098-87b7-4fb4-94fd-4e9b1d9dd1bf" bpmnElement="Id_ed867c4e-2e04-428d-b501-3389470a8c1c">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="127" y="160" width="30" height="30" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_ff1394ef-5625-43ad-b6c4-cf282ca3a1ee" labelStyle="Style_93e1733d-f964-4845-855a-55ac36bd92b5">
+        <BPMNLabel id="DiagramElement_67dd7775-56fb-46ed-a2b2-000c89070f4d" labelStyle="Style_9168cd6a-8ec0-4e38-b46b-a9cbd18b4130">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="88" y="198" width="106" height="52" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_af9bbee6-495b-48f6-95a4-b2618f0f550e" bpmnElement="Id_e21ccd25-113e-4e64-bfb2-29428655f2cd">
+      <BPMNShape id="DiagramElement_8af519a8-1a67-4296-9de3-d6f70cfa0e43" bpmnElement="Id_e21ccd25-113e-4e64-bfb2-29428655f2cd">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="207" y="145" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_00dca28d-32de-4965-bb3b-2c0237390c6b" labelStyle="Style_06d7123f-1eb6-4726-99ae-bb89c0ddb50d">
+        <BPMNLabel id="DiagramElement_0c90f104-ab7f-4508-aec1-e46bb5f5d5ac" labelStyle="Style_ec2f129b-edae-489a-af9c-fbd2c7ddc0b2">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_74f28d85-e1ef-481c-8fdc-e5e5e30fd55b" bpmnElement="Id_d33b8b0f-e296-425a-a0d4-16ad74d573e7">
+      <BPMNShape id="DiagramElement_a64b445a-61b2-46c1-b980-654d11302c62" bpmnElement="Id_d33b8b0f-e296-425a-a0d4-16ad74d573e7">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="350" y="155" width="40" height="40" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_4105bafd-c3b8-4538-ac3a-6719c443f628" labelStyle="Style_e2a59682-f015-4b9d-ba3f-466a59d59b42">
+        <BPMNLabel id="DiagramElement_13d3ef88-bce3-4fbb-8cc1-eeb82b95c78a" labelStyle="Style_61d78294-5d7f-48ed-ba79-ad399c502966">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="315" y="199" width="101" height="53" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_ca4f77d5-bca5-420a-813d-8cf9f95d3804" bpmnElement="Id_fe333a9a-0f7f-4503-8f3d-d7e6b4e205a1">
+      <BPMNShape id="DiagramElement_01d8f53e-0a77-405b-bc24-ad964670e2d2" bpmnElement="Id_fe333a9a-0f7f-4503-8f3d-d7e6b4e205a1">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="451" y="44" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_f9e63bbe-b596-42e9-b619-28d9fad49359" labelStyle="Style_1d6c6203-4109-4c14-9687-ef83d2cd0c11">
+        <BPMNLabel id="DiagramElement_4c218d1b-1ae1-43f4-9510-31cc0ac0adb4" labelStyle="Style_c8b2fdc0-03f7-4347-8624-dadeabf6e56c">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_2b3d2989-34f0-4438-8887-ad64aecc2b45" bpmnElement="Id_3f4378fd-73bf-416a-aedd-b80902eaaa53">
+      <BPMNShape id="DiagramElement_6a9964ea-3429-4618-87bc-fa2d0a13ab91" bpmnElement="Id_3f4378fd-73bf-416a-aedd-b80902eaaa53">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="451" y="148" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_5f40ce7e-6667-42e8-b310-8cf91f7566e7" labelStyle="Style_02ac2ee2-b291-4c09-ac07-89c92f110257">
+        <BPMNLabel id="DiagramElement_3548f707-04f8-4d01-a281-c31477171e04" labelStyle="Style_acb9fd38-a348-4105-9eca-6e9294eb36c6">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_5fdbfcd8-5349-4932-a12e-b18cefe9c550" bpmnElement="Id_44765b67-6ff6-473a-bf92-093d50d9fb23">
+      <BPMNShape id="DiagramElement_275ad2e5-8e72-4868-be64-84d759d9dbe8" bpmnElement="Id_44765b67-6ff6-473a-bf92-093d50d9fb23">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="451" y="252" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_cc1f2cbb-02ff-4543-b65a-f98da32feb5d" labelStyle="Style_b7121e4a-8098-42bb-ba79-e97e323e56ae">
+        <BPMNLabel id="DiagramElement_aeaf9515-b153-4f8f-bdb0-add2cee65cd2" labelStyle="Style_1026925c-cc28-4c35-af1f-bb8a925695a5">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_a17ba8bc-6bbe-47e4-8c26-afaead09cdad" bpmnElement="Id_81ba13c7-ad1e-4406-a345-19aded2d2d5a">
+      <BPMNShape id="DiagramElement_c53acd56-89ed-4205-8bff-3c1181d2821d" bpmnElement="Id_81ba13c7-ad1e-4406-a345-19aded2d2d5a">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="645" y="158" width="40" height="40" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
       </BPMNShape>
-      <BPMNShape id="DiagramElement_3dbac518-6978-4703-8007-15e540099528" bpmnElement="Id_b36f0dff-6db5-40f8-b3ac-2dca6b639cfd">
+      <BPMNShape id="DiagramElement_ef5557f4-e255-4b31-9f84-812d5940c7af" bpmnElement="Id_b36f0dff-6db5-40f8-b3ac-2dca6b639cfd">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="761" y="148" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_53000723-768e-47c6-a07a-e092bd6260cd" labelStyle="Style_5659d690-d149-48a4-9e2b-48b960b63d01">
+        <BPMNLabel id="DiagramElement_c633f60b-582e-4c5d-9870-de5b1cd9b644" labelStyle="Style_663ce58c-56af-4919-b308-b92b1937548c">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="0" y="0" width="90" height="60" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNShape id="DiagramElement_e3a30504-e756-42d0-8b41-7915d2ffcaac" bpmnElement="Id_606c9673-19f0-44d4-a25c-3ca8057b9d3f">
+      <BPMNShape id="DiagramElement_eeb1c9e4-1960-43f2-9393-9c4b53d33541" bpmnElement="Id_606c9673-19f0-44d4-a25c-3ca8057b9d3f">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <Bounds x="920" y="163" width="30" height="30" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
-        <BPMNLabel id="DiagramElement_4de67454-10e9-4ff9-880b-d34587abd1cc" labelStyle="Style_271ca969-d8f9-4102-90ba-e9e79974e65a">
+        <BPMNLabel id="DiagramElement_d13d39f8-f790-446b-8e00-83b835816a72" labelStyle="Style_363a7efc-bdee-4fce-96e1-2df43b1fef26">
           <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
           <Bounds x="890" y="201" width="90" height="30" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
         </BPMNLabel>
       </BPMNShape>
-      <BPMNEdge id="DiagramElement_890d07c0-9cb9-4cdf-b009-f08a1dad610b" bpmnElement="Id_be9708e0-d191-424e-bd02-c4ad67571e9d">
+      <BPMNEdge id="DiagramElement_a81a2538-1b3d-42e8-811b-db221a618d86" bpmnElement="Id_be9708e0-d191-424e-bd02-c4ad67571e9d">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="157" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="207" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_6737a1a1-5d23-4eda-a6bb-dc6c265c7317" bpmnElement="Id_3b48ebf1-f245-4666-82b9-735532cf2918">
+      <BPMNEdge id="DiagramElement_d4678c37-b2c8-4fef-8407-085b86aeca74" bpmnElement="Id_3b48ebf1-f245-4666-82b9-735532cf2918">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="297" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="350" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_95db7e5e-9658-41e1-9c49-73f35c8ce574" bpmnElement="Id_673d5a3e-3086-47eb-aa9b-f2f46be45866">
+      <BPMNEdge id="DiagramElement_bdd2bf3d-0a72-4e0c-98fc-5bf02dcb821f" bpmnElement="Id_673d5a3e-3086-47eb-aa9b-f2f46be45866">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="390" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="421" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="421" y="74" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="451" y="74" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_d5ffebc8-0d34-4b8e-a3dd-8ccfc4a33dd0" bpmnElement="Id_cb13cbae-cbef-44ed-b1ed-14417f63a500">
+      <BPMNEdge id="DiagramElement_b423261b-3ccb-48da-ac30-58bc0133e35f" bpmnElement="Id_cb13cbae-cbef-44ed-b1ed-14417f63a500">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="390" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="421" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="421" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="451" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_ae02f70d-8418-4b09-9209-46d3e554a8c2" bpmnElement="Id_815635cf-c153-4706-a4ff-ba60382d48df">
+      <BPMNEdge id="DiagramElement_eb7badad-e28a-4c5d-bcf3-6e2823a65884" bpmnElement="Id_815635cf-c153-4706-a4ff-ba60382d48df">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="390" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="421" y="175" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="421" y="282" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="451" y="282" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_c4fab8af-c0cf-4e2a-862e-88854534b764" bpmnElement="Id_9c1a9f36-c374-4a54-ae54-05d45e514d05">
+      <BPMNEdge id="DiagramElement_2b1a0b51-d4fa-4b6f-8654-9153cfd17031" bpmnElement="Id_9c1a9f36-c374-4a54-ae54-05d45e514d05">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="541" y="74" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="593" y="74" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="593" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="645" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_1fe45024-b487-4ec1-9fe5-26043f676251" bpmnElement="Id_eeb2fe97-f936-45fb-8333-f67e4784b946">
+      <BPMNEdge id="DiagramElement_cc6d7ce3-97b9-41d1-8a7a-a2042ee6c0e4" bpmnElement="Id_eeb2fe97-f936-45fb-8333-f67e4784b946">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="541" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="645" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_4a3b44ce-5887-49b6-a639-1567cb659c64" bpmnElement="Id_09337a60-c037-4b97-9f50-fb9af87cba40">
+      <BPMNEdge id="DiagramElement_66fc65bd-a287-453f-abaf-d55fbead0c67" bpmnElement="Id_09337a60-c037-4b97-9f50-fb9af87cba40">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="541" y="282" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="593" y="282" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="593" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="645" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_e4a6ccfe-391b-49b9-b457-00238469c036" bpmnElement="Id_405e5446-105b-463a-972d-6ec965f279cb">
+      <BPMNEdge id="DiagramElement_97d0c39f-8a4d-40f7-883d-27cf6ea1ec76" bpmnElement="Id_405e5446-105b-463a-972d-6ec965f279cb">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="685" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="761" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
-      <BPMNEdge id="DiagramElement_9db8845b-2461-4219-bef8-6c3170eb5344" bpmnElement="Id_e96cf3bc-6f7a-4b04-9e72-30220a58fdb1">
+      <BPMNEdge id="DiagramElement_f2a4f058-b97b-44ba-8841-ee11bf8ead1c" bpmnElement="Id_e96cf3bc-6f7a-4b04-9e72-30220a58fdb1">
         <extension xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="851" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
         <waypoint x="920" y="178" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
       </BPMNEdge>
     </BPMNPlane>
-    <BPMNLabelStyle id="Style_4ba29b0e-3ca2-441a-bb4b-d5017878280e">
+    <BPMNLabelStyle id="Style_fe75cd6c-e4e3-4b10-ba44-015962b69d14">
       <Font name="Segoe UI" size="10" isBold="true" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_f16f84da-5848-4116-92b7-a3963aa7db4b">
+    <BPMNLabelStyle id="Style_418d3d8c-6ca7-4eb9-b3c5-814329d6dee6">
       <Font name="Segoe UI" size="10" isBold="true" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_93e1733d-f964-4845-855a-55ac36bd92b5">
+    <BPMNLabelStyle id="Style_9168cd6a-8ec0-4e38-b46b-a9cbd18b4130">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_06d7123f-1eb6-4726-99ae-bb89c0ddb50d">
+    <BPMNLabelStyle id="Style_ec2f129b-edae-489a-af9c-fbd2c7ddc0b2">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_e2a59682-f015-4b9d-ba3f-466a59d59b42">
+    <BPMNLabelStyle id="Style_61d78294-5d7f-48ed-ba79-ad399c502966">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_1d6c6203-4109-4c14-9687-ef83d2cd0c11">
+    <BPMNLabelStyle id="Style_c8b2fdc0-03f7-4347-8624-dadeabf6e56c">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_02ac2ee2-b291-4c09-ac07-89c92f110257">
+    <BPMNLabelStyle id="Style_acb9fd38-a348-4105-9eca-6e9294eb36c6">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_b7121e4a-8098-42bb-ba79-e97e323e56ae">
+    <BPMNLabelStyle id="Style_1026925c-cc28-4c35-af1f-bb8a925695a5">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_5659d690-d149-48a4-9e2b-48b960b63d01">
+    <BPMNLabelStyle id="Style_663ce58c-56af-4919-b308-b92b1937548c">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
-    <BPMNLabelStyle id="Style_271ca969-d8f9-4102-90ba-e9e79974e65a">
+    <BPMNLabelStyle id="Style_363a7efc-bdee-4fce-96e1-2df43b1fef26">
       <Font name="Segoe UI" size="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
     </BPMNLabelStyle>
   </BPMNDiagram>
